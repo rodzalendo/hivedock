@@ -752,11 +752,14 @@ export interface AppUpdate {
   notesUrl?: string;
   mode: UpdateMode; // full | check-only | off
   verifyFailed?: boolean; // a newer tag exists but its signature failed to verify
+  checkError?: string; // the check itself failed: we don't know if there is an update
+  checkedAt?: string;
 }
 
 // fetchAppUpdate reports whether a newer HiveDock release is published
-// (server-side cached; the UI calls it on every page load).
-export const fetchAppUpdate = () => getJSON<AppUpdate>("/api/app/update");
+// (server-side cached; refresh asks the registry again).
+export const fetchAppUpdate = (refresh = false) =>
+  getJSON<AppUpdate>(`/api/app/update${refresh ? "?refresh=1" : ""}`);
 
 // selfUpdate asks the server to replace its own container with the newest
 // image (via a detached helper). 202 means the swap started; poll /api/health

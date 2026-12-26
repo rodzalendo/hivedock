@@ -111,6 +111,8 @@ type appUpdateResponse struct {
 	NotesURL     string `json:"notesUrl,omitempty"`
 	Mode         string `json:"mode"`                   // full | check-only | off (§3.4)
 	VerifyFailed bool   `json:"verifyFailed,omitempty"` // a newer tag exists but its signature failed to verify (§3.2 alert)
+	CheckError   string `json:"checkError,omitempty"`   // the check itself failed, so "up to date" can't be claimed
+	CheckedAt    string `json:"checkedAt,omitempty"`    // when the registry was last asked (RFC 3339)
 }
 
 // selfCheckCache memoizes the registry lookup so page reloads (the UI checks on
@@ -128,6 +130,19 @@ type selfCheckCache struct {
 	approvedTag    string
 }
 
+// maxAge is how long the last answer may be reused. A "Check now" click always
+// asks again (bar double clicks); a failed or unverifiable check is retried soon
+// rather than sticking around. Call with mu held.
+func (c *selfCheckCache) maxAge(refresh bool) time.Duration {
+	switch {
+	case refresh:
+		return 3 * time.Second
+	case c.resp.CheckError != "" || c.resp.VerifyFailed:
+		return time.Minute
+	}
+	return 15 * time.Minute
+}
+
 // appUpdate reports whether a newer, signature-verified release than the running
 // one is published.
 func (a *api) appUpdate(w http.ResponseWriter, r *http.Request) {
@@ -139,7 +154,7 @@ func (a *api) appUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 
 	a.selfCheck.mu.Lock()
-	if !a.selfCheck.at.IsZero() && time.Since(a.selfCheck.at) < 15*time.Minute {
+	if !a.selfCheck.at.IsZero() && time.Since(a.selfCheck.at) < a.selfCheck.maxAge(r.URL.Query().Has("refresh")) {
 		cached := a.selfCheck.resp
 		cached.Mode = mode // mode can change without forcing a re-check
 		a.selfCheck.mu.Unlock()
@@ -173,9 +188,16 @@ func (a *api) storeSelfCheck(resp appUpdateResponse, digest string) {
 // apply path. A newer-but-unverifiable tag yields VerifyFailed and no offer —
 // surfacing the alarm is the entire point of the scheme (§3.2).
 func (a *api) runSelfCheck(ctx context.Context, mode string) (appUpdateResponse, string) {
-	resp := appUpdateResponse{Current: version, Checkable: true, Mode: mode}
+	resp := appUpdateResponse{
+		Current: version, Checkable: true, Mode: mode,
+		CheckedAt: time.Now().UTC().Format(time.RFC3339),
+	}
 
 	res := a.checker.CheckImage(ctx, selfImage+":"+version)
+	if res.Error != "" {
+		resp.CheckError = res.Error
+		return resp, ""
+	}
 	if !res.HasUpdate || res.Candidate == "" {
 		return resp, ""
 	}

@@ -136,7 +136,7 @@ test("sidebar shows backend health and version", async () => {
   await waitFor(() =>
     expect(screen.getByText(/Backend ok/)).toBeInTheDocument(),
   );
-  await waitFor(() => expect(screen.getByText("v1.2.3")).toBeInTheDocument());
+  await waitFor(() => expect(screen.getAllByText("v1.2.3").length).toBeGreaterThan(0));
 });
 
 test("a failed signature check surfaces the alert state, not an update offer", async () => {
@@ -151,11 +151,33 @@ test("a failed signature check surfaces the alert state, not an update offer", a
   });
   renderApp();
 
-  const pill = await screen.findByTitle(/signature could not be verified/i);
+  const [pill] = await screen.findAllByTitle(/signature could not be verified/i);
   fireEvent.click(pill);
   expect(screen.getByText(/Signature check failed/i)).toBeInTheDocument();
   // Crucially, no apply affordance is offered.
   expect(
     screen.queryByRole("button", { name: /Update now/i }),
   ).not.toBeInTheDocument();
+});
+
+test("Check now asks for a fresh answer and turns the version into an update pill", async () => {
+  const state = { current: "1.2.3", hasUpdate: false, checkable: true, mode: "full" };
+  mockApi(state);
+  renderApp();
+
+  fireEvent.click((await screen.findAllByText("v1.2.3"))[0]);
+  expect(screen.getByText("You have the newest version.")).toBeInTheDocument();
+  Object.assign(state, { hasUpdate: true, candidate: "1.2.4" });
+  fireEvent.click(screen.getByRole("button", { name: "Check now" }));
+  expect(await screen.findByRole("button", { name: "Update now" })).toBeInTheDocument();
+  expect(vi.mocked(fetch).mock.calls.some(([u]) => String(u).includes("refresh=1"))).toBe(true);
+});
+
+test("a failed version check is never shown as up to date", async () => {
+  mockApi({ current: "1.2.3", hasUpdate: false, checkable: true, mode: "full", checkError: "registry timeout" });
+  renderApp();
+
+  fireEvent.click((await screen.findAllByText("v1.2.3"))[0]);
+  expect(screen.getByText(/registry timeout/)).toBeInTheDocument();
+  expect(screen.queryByText("You have the newest version.")).not.toBeInTheDocument();
 });

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.4
+
+- **Check now for HiveDock itself.** Click the version number in the sidebar, or at the top on a phone, to look for a new release right away. It also shows when it last checked.
+- A tab you leave open now notices new HiveDock releases without a reload.
+- Fixed: if the check for a new HiveDock version failed, the app said "Up to date". It now says the check failed and why.
+
 ## 1.3.3
 
 ### Updates you can follow, and undo

@@ -1,3 +1,4 @@
+import { timeAgo } from "../timeAgo";
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -12,7 +13,7 @@ import {
 } from "../api";
 import { SpinnerIcon } from "../components/icons";
 import { HelpTip } from "../components/ui";
-import { useI18n, type TFunc } from "../i18n";
+import { useI18n } from "../i18n";
 import { isActive, isFailed, useOperations } from "../operations";
 import UpdateProgress, { PhaseLabel, UndoButton } from "../components/UpdateProgress";
 
@@ -713,14 +714,6 @@ function UpdateRow({
 
 // timeAgo renders a compact relative time ("just now", "12m ago", "3h ago"),
 // localized via the passed t().
-function timeAgo(d: Date, t: TFunc): string {
-  const mins = Math.floor((Date.now() - d.getTime()) / 60_000);
-  if (mins < 1) return t("time.justNow");
-  if (mins < 60) return t("time.mAgo", { n: mins });
-  const hours = Math.floor(mins / 60);
-  if (hours < 48) return t("time.hAgo", { n: hours });
-  return t("time.dAgo", { n: Math.floor(hours / 24) });
-}
 
 // usageLabel summarizes where an image is used: the distinct stack names, with
 // an overflow count when there are more than two.

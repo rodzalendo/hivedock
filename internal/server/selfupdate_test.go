@@ -19,6 +19,7 @@ import (
 	"github.com/rogalinski/hivedock/internal/registry"
 	"github.com/rogalinski/hivedock/internal/stacks"
 	"github.com/rogalinski/hivedock/internal/store"
+	"github.com/rogalinski/hivedock/internal/updates"
 )
 
 // newTestAPI builds an *api (with the trusted-header test auth config) so tests
@@ -200,5 +201,68 @@ func TestApplyUpdateValidatesOpts(t *testing.T) {
 				t.Errorf("ApplyUpdate(%+v) = nil, want error", tt.o)
 			}
 		})
+	}
+}
+
+// fakeTags is a registry whose published HiveDock tags can change or fail.
+type fakeTags struct {
+	tags  []string
+	err   error
+	calls int
+}
+
+func (f *fakeTags) Tags(context.Context, registry.Ref) ([]string, error) {
+	f.calls++
+	return f.tags, f.err
+}
+func (f *fakeTags) Digest(context.Context, registry.Ref) (string, error) { return "sha256:abc", nil }
+func (f *fakeTags) Created(context.Context, registry.Ref, string) (time.Time, error) {
+	return time.Time{}, errors.New("unknown")
+}
+
+func TestAppUpdateRefreshAndErrors(t *testing.T) {
+	old := version
+	version = "1.3.2"
+	t.Cleanup(func() { version = old })
+
+	reg := &fakeTags{tags: []string{"1.3.2"}}
+	a := newTestAPI(t, testStore(t))
+	a.checker = updates.NewChecker(reg, nil, a.logger)
+	a.selfReg = fakeSelfReg{digest: "sha256:abc"}
+	a.verify = fakeVerifier{}
+	h := testAuth(a.mux)
+	get := func(path string) appUpdateResponse {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		var resp appUpdateResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+			t.Fatalf("%s: %v (%s)", path, err, rec.Body)
+		}
+		return resp
+	}
+	age := func(d time.Duration) { a.selfCheck.at = time.Now().Add(-d) }
+
+	if r := get("/api/app/update"); r.HasUpdate || r.CheckedAt == "" {
+		t.Fatalf("first check: %+v", r)
+	}
+	reg.tags = []string{"1.3.2", "1.3.3"} // a release comes out
+	age(5 * time.Minute)
+	if r := get("/api/app/update"); r.HasUpdate || reg.calls != 1 {
+		t.Fatalf("a page load should reuse the recent answer: %+v, calls %d", r, reg.calls)
+	}
+	if r := get("/api/app/update?refresh=1"); !r.HasUpdate || r.Candidate != "1.3.3" {
+		t.Fatalf("Check now must find the new release: %+v", r)
+	}
+
+	reg.err = errors.New("registry down")
+	age(5 * time.Minute)
+	if r := get("/api/app/update?refresh=1"); r.CheckError == "" || r.HasUpdate {
+		t.Fatalf("a failed check must be reported as failed: %+v", r)
+	}
+	reg.err = nil
+	age(2 * time.Minute)
+	if r := get("/api/app/update"); r.CheckError != "" || !r.HasUpdate {
+		t.Fatalf("a failed check must be retried soon: %+v", r)
 	}
 }

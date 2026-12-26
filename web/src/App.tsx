@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Stacks from "./views/Stacks";
 import Dashboard from "./views/Dashboard";
@@ -6,6 +6,7 @@ import Updates from "./views/Updates";
 import Settings from "./views/Settings";
 import Hosts from "./views/Hosts";
 import ErrorBoundary from "./components/ErrorBoundary";
+import VersionLine from "./components/VersionLine";
 import OperationWatcher from "./components/OperationWatcher";
 import { isActive, useOperations } from "./operations";
 import { confirmLeave, setLeaveQuestion } from "./unsaved";
@@ -13,13 +14,11 @@ import { useLiveUpdates } from "./useLiveUpdates";
 import { useHashRoute, navigate } from "./useHashRoute";
 import { useI18n } from "./i18n";
 import {
-  fetchAppUpdate,
   fetchAuthStatus,
   fetchHealth,
   fetchHosts,
   fetchUpdates,
   logout,
-  selfUpdate,
   type AuthStatus,
 } from "./api";
 import {
@@ -120,7 +119,8 @@ export default function App() {
               hivedock
             </span>
           </button>
-          <div className="md:hidden">
+          <div className="flex items-center gap-1 md:hidden">
+            <VersionLine drop />
             <SessionControls auth={auth} onLogout={handleLogout} />
           </div>
         </div>
@@ -203,224 +203,6 @@ function SystemBanner() {
           <li key={i}>{w}</li>
         ))}
       </ul>
-    </div>
-  );
-}
-
-// VersionLine pins the running version to the sidebar bottom. It checks for
-// a newer HiveDock release on every page load; when one exists the version
-// becomes an amber pill that opens the update panel — release notes link and
-// a one-click "Update now" that swaps the container and reloads the page.
-function VersionLine() {
-  const { data } = useQuery({
-    queryKey: ["app-update"],
-    queryFn: fetchAppUpdate,
-    staleTime: Infinity, // one check per page load
-    refetchOnWindowFocus: false,
-    retry: false,
-  });
-  const [open, setOpen] = useState(false);
-  const [phase, setPhase] = useState<"idle" | "updating" | "failed">("idle");
-  const [error, setError] = useState<string | null>(null);
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open || phase === "updating") return;
-    const onDown = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
-  }, [open, phase]);
-
-  async function startUpdate() {
-    setPhase("updating");
-    setError(null);
-    try {
-      await selfUpdate();
-    } catch (err) {
-      setPhase("failed");
-      setError(err instanceof Error ? err.message : "Update failed to start.");
-      return;
-    }
-    // The server is about to be replaced: poll health until the new version
-    // answers, then reload. Fetch errors are expected mid-swap.
-    const current = data?.current;
-    const started = Date.now();
-    const timer = window.setInterval(async () => {
-      try {
-        const h = await fetchHealth();
-        if (h.version && h.version !== current) {
-          window.clearInterval(timer);
-          window.location.reload();
-        }
-      } catch {
-        /* server restarting */
-      }
-      if (Date.now() - started > 240_000) {
-        window.clearInterval(timer);
-        setPhase("failed");
-        setError(
-          "Still on the old version. Check the server: docker logs hivedock-self-update",
-        );
-      }
-    }, 3000);
-  }
-
-  if (!data) return null;
-  // Release builds report a number ("0.2.0" -> "v0.2.0"); edge/dev builds
-  // report a word — show it as-is, with a hint that update checks need a
-  // release build.
-  const label = /^\d/.test(data.current) ? `v${data.current}` : data.current;
-  return (
-    <div ref={ref} className="relative px-1">
-      {data.hasUpdate ? (
-        <button
-          onClick={() => setOpen((v) => !v)}
-          className="flex items-center gap-1.5 rounded-full border border-hive-500/40 bg-hive-500/10 px-2 py-0.5 text-[11px] font-medium text-hive-500 transition hover:bg-hive-500/20"
-          title={`HiveDock ${data.candidate} is available`}
-        >
-          {label}
-          <span aria-hidden>→</span>
-          {data.candidate}
-        </button>
-      ) : data.verifyFailed ? (
-        <button
-          onClick={() => setOpen((v) => !v)}
-          className="flex items-center gap-1.5 rounded-full border border-red-500/40 bg-red-500/10 px-2 py-0.5 text-[11px] font-medium text-red-400 transition hover:bg-red-500/20"
-          title="A newer HiveDock tag exists but its signature could not be verified"
-        >
-          {label}
-          <span
-            className="inline-block h-1.5 w-1.5 rounded-full bg-red-500"
-            aria-hidden
-          />
-        </button>
-      ) : data.checkable ? (
-        <button
-          onClick={() => setOpen((v) => !v)}
-          className="text-[11px] text-zinc-600 transition hover:text-zinc-400"
-          title="HiveDock version — click for update status"
-        >
-          {label}
-        </button>
-      ) : (
-        <span
-          className="text-[11px] text-zinc-600"
-          title={`Rolling ${data.current} build — update checks and one-click updates need a release build (the :latest image)`}
-        >
-          {label}
-        </span>
-      )}
-
-      {open && (
-        <div className="absolute bottom-7 left-0 z-30 w-64 rounded-lg border border-zinc-700 bg-zinc-900 p-3 shadow-xl">
-          {data.hasUpdate ? (
-            <>
-              <h4 className="text-xs font-semibold text-zinc-100">
-                Update HiveDock
-              </h4>
-              <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">
-                {data.current} → {data.candidate}. Pulls the new image and
-                recreates the container; this page reconnects by itself
-                (~30&nbsp;seconds).
-              </p>
-              {data.notesUrl && (
-                <a
-                  href={data.notesUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="mt-1.5 inline-block text-[11px] text-accent-500 hover:underline"
-                >
-                  Release notes ↗
-                </a>
-              )}
-              {data.mode === "check-only" ? (
-                <p className="mt-2.5 rounded-md bg-zinc-800/60 px-2 py-1.5 text-[11px] leading-relaxed text-zinc-400">
-                  One-click update is off (check-only mode). Update from a shell:
-                  <code className="mt-1 block font-mono text-[10px] text-zinc-300">
-                    docker compose pull &amp;&amp; docker compose up -d
-                  </code>
-                  or switch to Full in Settings.
-                </p>
-              ) : (
-                <>
-                  <div className="mt-2.5 flex items-center gap-2">
-                    <button
-                      onClick={() => void startUpdate()}
-                      disabled={phase === "updating"}
-                      className="rounded-lg bg-hive-500 px-2.5 py-1 text-xs font-medium text-zinc-950 transition hover:bg-hive-400 disabled:opacity-60"
-                    >
-                      {phase === "updating" ? "Updating…" : "Update now"}
-                    </button>
-                    {phase !== "updating" && (
-                      <button
-                        onClick={() => setOpen(false)}
-                        className="rounded-lg px-2 py-1 text-xs text-zinc-500 hover:text-zinc-300"
-                      >
-                        Later
-                      </button>
-                    )}
-                  </div>
-                  {phase === "updating" && (
-                    <p className="mt-2 text-[11px] text-zinc-500">
-                      Swapping containers — waiting for the new version…
-                    </p>
-                  )}
-                  {error && (
-                    <p className="mt-2 text-[11px] text-red-400">{error}</p>
-                  )}
-                </>
-              )}
-            </>
-          ) : data.verifyFailed ? (
-            <>
-              <h4 className="text-xs font-semibold text-zinc-100">
-                Signature check failed
-              </h4>
-              <p className="mt-1 flex items-start gap-1.5 text-[11px] leading-relaxed text-red-400">
-                <span
-                  className="mt-1 inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-red-500"
-                  aria-hidden
-                />
-                A newer tag was published, but its signature could not be
-                verified — so it will not be offered. This can mean a release is
-                still publishing, or a tampered image. Check the server logs and
-                update only from a trusted source.
-              </p>
-              <a
-                href="https://github.com/rodzalendo/hivedock/releases"
-                target="_blank"
-                rel="noreferrer"
-                className="mt-1.5 inline-block text-[11px] text-accent-500 hover:underline"
-              >
-                All releases ↗
-              </a>
-            </>
-          ) : (
-            <>
-              <h4 className="text-xs font-semibold text-zinc-100">
-                HiveDock {label}
-              </h4>
-              <p className="mt-1 flex items-center gap-1.5 text-[11px] text-green-400">
-                <span
-                  className="inline-block h-1.5 w-1.5 rounded-full bg-green-500"
-                  aria-hidden
-                />
-                Up to date — newest release. Checked on page load.
-              </p>
-              <a
-                href={`https://github.com/rodzalendo/hivedock/releases/tag/v${data.current}`}
-                target="_blank"
-                rel="noreferrer"
-                className="mt-1.5 inline-block text-[11px] text-accent-500 hover:underline"
-              >
-                Release notes ↗
-              </a>
-            </>
-          )}
-        </div>
-      )}
     </div>
   );
 }

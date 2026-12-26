@@ -387,6 +387,23 @@ const en: Dict = {
   "updates.previousBuild": "previous build",
 
   "updates.someUnchecked": "Not checked: {{n}}",
+
+  "self.hint": "HiveDock version. Click to check for updates.",
+  "self.available": "HiveDock {{version}} is available",
+  "self.notCheckable": "Update checks are off, or this isn't a release build.",
+  "self.newest": "You have the newest version.",
+  "self.checkFailed": "Couldn't check for a new version.",
+  "self.updateTitle": "Update HiveDock",
+  "self.updateBody": "HiveDock restarts and this page comes back by itself in about 30 seconds.",
+  "self.updateNow": "Update now",
+  "self.updating": "Updating…",
+  "self.swapping": "Waiting for the new version to start…",
+  "self.stuck": "Still on the old version. Check the server: {{cmd}}",
+  "self.checkOnly": "One-click update is off. Turn it on in Settings, or run:",
+  "self.notes": "Release notes",
+  "self.unverified": "A newer HiveDock exists but its signature could not be verified",
+  "self.unverifiedTitle": "Signature check failed",
+  "self.unverifiedBody": "A newer version exists, but its signature couldn't be verified, so HiveDock won't install it. The release may still be publishing. Try again in a few minutes. If it keeps failing, the image may have been tampered with.",
 };
 
 const pl: Dict = {
@@ -752,6 +769,23 @@ const pl: Dict = {
   "updates.previousBuild": "poprzednia kompilacja",
 
   "updates.someUnchecked": "Niesprawdzone: {{n}}",
+
+  "self.hint": "Wersja HiveDock. Kliknij, aby sprawdzić aktualizacje.",
+  "self.available": "Dostępny jest HiveDock {{version}}",
+  "self.notCheckable": "Sprawdzanie aktualizacji jest wyłączone albo to nie jest wersja wydana.",
+  "self.newest": "Masz najnowszą wersję.",
+  "self.checkFailed": "Nie udało się sprawdzić nowej wersji.",
+  "self.updateTitle": "Zaktualizuj HiveDock",
+  "self.updateBody": "HiveDock uruchomi się ponownie, a ta strona wróci sama po około 30 sekundach.",
+  "self.updateNow": "Aktualizuj teraz",
+  "self.updating": "Aktualizowanie…",
+  "self.swapping": "Czekam na uruchomienie nowej wersji…",
+  "self.stuck": "Nadal działa stara wersja. Sprawdź na serwerze: {{cmd}}",
+  "self.checkOnly": "Aktualizacja jednym kliknięciem jest wyłączona. Włącz ją w Ustawieniach albo uruchom:",
+  "self.notes": "Lista zmian",
+  "self.unverified": "Jest nowszy HiveDock, ale nie udało się zweryfikować jego podpisu",
+  "self.unverifiedTitle": "Weryfikacja podpisu nie powiodła się",
+  "self.unverifiedBody": "Jest nowsza wersja, ale nie udało się zweryfikować jej podpisu, więc HiveDock jej nie zainstaluje. Być może wydanie jest jeszcze publikowane. Spróbuj ponownie za kilka minut. Jeśli problem nie znika, obraz mógł zostać podmieniony.",
 };
 
 const de: Dict = {
@@ -1117,6 +1151,23 @@ const de: Dict = {
   "updates.previousBuild": "vorheriger Build",
 
   "updates.someUnchecked": "Nicht geprüft: {{n}}",
+
+  "self.hint": "HiveDock-Version. Klicken, um nach Updates zu suchen.",
+  "self.available": "HiveDock {{version}} ist verfügbar",
+  "self.notCheckable": "Die Update-Prüfung ist aus oder dies ist kein Release-Build.",
+  "self.newest": "Du hast die neueste Version.",
+  "self.checkFailed": "Die Suche nach einer neuen Version ist fehlgeschlagen.",
+  "self.updateTitle": "HiveDock aktualisieren",
+  "self.updateBody": "HiveDock startet neu, und diese Seite ist nach etwa 30 Sekunden wieder da.",
+  "self.updateNow": "Jetzt aktualisieren",
+  "self.updating": "Wird aktualisiert…",
+  "self.swapping": "Warte auf den Start der neuen Version…",
+  "self.stuck": "Es läuft noch die alte Version. Auf dem Server prüfen: {{cmd}}",
+  "self.checkOnly": "Das Update per Klick ist aus. Schalte es in den Einstellungen ein oder führe aus:",
+  "self.notes": "Versionshinweise",
+  "self.unverified": "Es gibt ein neueres HiveDock, aber seine Signatur konnte nicht geprüft werden",
+  "self.unverifiedTitle": "Signaturprüfung fehlgeschlagen",
+  "self.unverifiedBody": "Es gibt eine neuere Version, aber ihre Signatur konnte nicht geprüft werden. HiveDock installiert sie deshalb nicht. Vielleicht wird sie gerade noch veröffentlicht. Versuche es in ein paar Minuten erneut. Schlägt es weiter fehl, könnte das Image manipuliert sein.",
 };
 
 const es: Dict = {
@@ -1482,6 +1533,23 @@ const es: Dict = {
   "updates.previousBuild": "compilación anterior",
 
   "updates.someUnchecked": "Sin comprobar: {{n}}",
+
+  "self.hint": "Versión de HiveDock. Haz clic para buscar actualizaciones.",
+  "self.available": "HiveDock {{version}} está disponible",
+  "self.notCheckable": "La búsqueda de actualizaciones está desactivada o esta no es una versión publicada.",
+  "self.newest": "Tienes la versión más reciente.",
+  "self.checkFailed": "No se pudo comprobar si hay una versión nueva.",
+  "self.updateTitle": "Actualizar HiveDock",
+  "self.updateBody": "HiveDock se reinicia y esta página vuelve sola en unos 30 segundos.",
+  "self.updateNow": "Actualizar ahora",
+  "self.updating": "Actualizando…",
+  "self.swapping": "Esperando a que arranque la nueva versión…",
+  "self.stuck": "Sigue la versión anterior. Revisa el servidor: {{cmd}}",
+  "self.checkOnly": "La actualización con un clic está desactivada. Actívala en Ajustes o ejecuta:",
+  "self.notes": "Notas de la versión",
+  "self.unverified": "Hay un HiveDock más reciente, pero no se pudo verificar su firma",
+  "self.unverifiedTitle": "Falló la verificación de la firma",
+  "self.unverifiedBody": "Hay una versión más reciente, pero no se pudo verificar su firma, así que HiveDock no la instalará. Puede que aún se esté publicando. Inténtalo de nuevo en unos minutos. Si sigue fallando, la imagen podría estar manipulada.",
 };
 
 const fr: Dict = {
@@ -1847,6 +1915,23 @@ const fr: Dict = {
   "updates.previousBuild": "build précédent",
 
   "updates.someUnchecked": "Non vérifié : {{n}}",
+
+  "self.hint": "Version de HiveDock. Cliquez pour rechercher des mises à jour.",
+  "self.available": "HiveDock {{version}} est disponible",
+  "self.notCheckable": "La recherche de mises à jour est désactivée ou ce n'est pas une version publiée.",
+  "self.newest": "Vous avez la dernière version.",
+  "self.checkFailed": "Impossible de rechercher une nouvelle version.",
+  "self.updateTitle": "Mettre à jour HiveDock",
+  "self.updateBody": "HiveDock redémarre et cette page revient d'elle-même en 30 secondes environ.",
+  "self.updateNow": "Mettre à jour",
+  "self.updating": "Mise à jour…",
+  "self.swapping": "En attente du démarrage de la nouvelle version…",
+  "self.stuck": "L'ancienne version est toujours active. Vérifiez sur le serveur : {{cmd}}",
+  "self.checkOnly": "La mise à jour en un clic est désactivée. Activez-la dans les paramètres ou lancez :",
+  "self.notes": "Notes de version",
+  "self.unverified": "Un HiveDock plus récent existe, mais sa signature n'a pas pu être vérifiée",
+  "self.unverifiedTitle": "Échec de la vérification de la signature",
+  "self.unverifiedBody": "Une version plus récente existe, mais sa signature n'a pas pu être vérifiée. HiveDock ne l'installera donc pas. Elle est peut-être encore en cours de publication. Réessayez dans quelques minutes. Si l'échec persiste, l'image a peut-être été altérée.",
 };
 
 export const dicts: Record<Lang, Dict> = { en, pl, de, es, fr };
