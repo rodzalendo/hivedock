@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { setupAdmin, login } from "../api";
 import { LogoMark } from "../components/icons";
+import { useI18n } from "../i18n";
 
 type Mode = "setup" | "login";
 
@@ -13,6 +14,7 @@ export default function AuthScreen({
   mode: Mode;
   onDone: () => void;
 }) {
+  const { t } = useI18n();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -26,7 +28,7 @@ export default function AuthScreen({
     e.preventDefault();
     setError(null);
     if (isSetup && password !== confirm) {
-      setError("Passwords do not match.");
+      setError(t("auth.mismatch"));
       return;
     }
     setBusy(true);
@@ -38,7 +40,7 @@ export default function AuthScreen({
       }
       onDone();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong.");
+      setError(err instanceof Error ? err.message : t("common.wentWrong"));
       setBusy(false);
     }
   }
@@ -57,17 +59,17 @@ export default function AuthScreen({
         </div>
 
         <h1 className="mb-1 text-base font-medium">
-          {isSetup ? "Create your admin account" : "Sign in"}
+          {isSetup ? t("auth.createTitle") : t("auth.signIn")}
         </h1>
         <p className="mb-6 text-sm text-zinc-500">
           {isSetup
-            ? "First-run setup. Choose the single admin credentials, and paste the one-time setup token from the container log."
-            : "Enter your admin credentials to continue."}
+            ? t("auth.createHelp")
+            : t("auth.signInHelp")}
         </p>
 
         <label className="mb-3 block">
           <span className="mb-1 block text-xs font-medium text-zinc-400">
-            Username
+            {t("auth.username")}
           </span>
           <input
             type="text"
@@ -82,7 +84,7 @@ export default function AuthScreen({
 
         <label className="mb-3 block">
           <span className="mb-1 block text-xs font-medium text-zinc-400">
-            Password
+            {t("auth.password")}
           </span>
           <input
             type="password"
@@ -98,7 +100,7 @@ export default function AuthScreen({
         {isSetup && (
           <label className="mb-3 block">
             <span className="mb-1 block text-xs font-medium text-zinc-400">
-              Confirm password
+              {t("auth.confirm")}
             </span>
             <input
               type="password"
@@ -113,14 +115,14 @@ export default function AuthScreen({
 
         {isSetup && (
           <p className="mb-3 text-[11px] text-zinc-600">
-            Minimum 8 characters.
+            {t("auth.minLength")}
           </p>
         )}
 
         {isSetup && (
           <label className="mb-3 block">
             <span className="mb-1 block text-xs font-medium text-zinc-400">
-              Setup token
+              {t("auth.token")}
             </span>
             <input
               type="text"
@@ -129,13 +131,12 @@ export default function AuthScreen({
               value={token}
               onChange={(e) => setToken(e.target.value)}
               required
-              placeholder="from the container log"
+              placeholder={t("auth.tokenPlaceholder")}
               className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 font-mono text-xs outline-none focus:border-accent-500"
             />
             <span className="mt-1 block text-[11px] text-zinc-600">
-              Run{" "}
-              <span className="font-mono text-zinc-500">docker logs hivedock</span>{" "}
-              and copy the one-time <span className="font-mono">setup_token</span>.
+              {t("auth.tokenHelp")}{" "}
+              <span className="font-mono text-zinc-500">docker logs hivedock</span>
             </span>
           </label>
         )}
@@ -153,11 +154,11 @@ export default function AuthScreen({
         >
           {busy
             ? isSetup
-              ? "Creating…"
-              : "Signing in…"
+              ? t("auth.creating")
+              : t("auth.signingIn")
             : isSetup
-              ? "Create account"
-              : "Sign in"}
+              ? t("auth.create")
+              : t("auth.signIn")}
         </button>
       </form>
     </div>

@@ -158,10 +158,8 @@ func (a *api) setIgnore(w http.ResponseWriter, r *http.Request) {
 }
 
 // runUpdateCheck performs the check (off the request path), persists results,
-// and broadcasts updates:changed. It always clears the in-flight guard.
+// and broadcasts updates:changed. It clears the in-flight guard just before that broadcast.
 func (a *api) runUpdateCheck(images []string) {
-	defer a.checking.Store(false)
-
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 
@@ -181,6 +179,8 @@ func (a *api) runUpdateCheck(images []string) {
 		}
 	}
 	a.logger.Info("update check finished", "images", len(images), "updates", updated)
+	// Clear the guard first: clients refetch the "checking" state on this event.
+	a.checking.Store(false)
 	a.hub.Publish(events.Message{Type: "updates:changed", Payload: map[string]int{"updates": updated}})
 }
 
@@ -294,7 +294,7 @@ func (a *api) backgroundCheck(ctx context.Context) {
 		a.logger.Warn("scheduled update check: list stacks", "err", err)
 		return
 	}
-	a.runUpdateCheck(managedImages(stackList)) // clears the guard via defer
+	a.runUpdateCheck(managedImages(stackList)) // clears the guard
 }
 
 // isEnvTemplated reports whether an image reference still contains an

@@ -1,5 +1,10 @@
 import { useSyncExternalStore } from "react";
-import type { StackAction } from "./api";
+import {
+  fetchOperationLog,
+  runStackAction,
+  type Operation,
+  type StackAction,
+} from "./api";
 
 // deployStore buffers the output of in-flight compose operations *outside* the
 // React tree.
@@ -19,11 +24,14 @@ export interface DeployState {
   action: StackAction | null;
   lines: string[];
   error: string | null;
+  opId?: string; // the server's id, once known
+  changedAt?: number; // when this entry last changed phase
 }
 
 interface DeployMessage {
   type: string;
   payload: {
+    id?: string;
     host?: string;
     stack?: string;
     action?: string;
@@ -91,6 +99,8 @@ window.addEventListener("hivedock:deploy", (ev: Event) => {
         action: (msg.payload.action as StackAction) ?? null,
         lines: [],
         error: null,
+        opId: msg.payload.id,
+        changedAt: Date.now(),
       });
       emit();
       break;
@@ -101,6 +111,7 @@ window.addEventListener("hivedock:deploy", (ev: Event) => {
       update(key, {
         phase: msg.payload.ok ? "ok" : "error",
         error: msg.payload.ok ? null : (msg.payload.error ?? "operation failed"),
+        changedAt: Date.now(),
       });
       break;
   }
@@ -109,7 +120,13 @@ window.addEventListener("hivedock:deploy", (ev: Event) => {
 // markStarted flips a stack to running the moment the user clicks, before the
 // server's deploy:start arrives, so the buttons disable without a round-trip.
 export function markStarted(host: string, stack: string, action: StackAction) {
-  states.set(keyOf(host, stack), { phase: "running", action, lines: [], error: null });
+  states.set(keyOf(host, stack), {
+    phase: "running",
+    action,
+    lines: [],
+    error: null,
+    changedAt: Date.now(),
+  });
   emit();
 }
 
@@ -117,6 +134,56 @@ export function markStarted(host: string, stack: string, action: StackAction) {
 // failed) — no deploy:end will ever arrive for it.
 export function markFailed(host: string, stack: string, error: string) {
   update(keyOf(host, stack), { phase: "error", error });
+}
+
+// startStackAction runs a compose action and tracks it from the click onwards.
+export async function startStackAction(host: string, stack: string, action: StackAction) {
+  markStarted(host, stack, action);
+  try {
+    await runStackAction(stack, action, host);
+  } catch (err) {
+    markFailed(host, stack, err instanceof Error ? err.message : "failed to start operation");
+  }
+}
+
+// syncOperations corrects the store from the server's list. Events normally get
+// here first; this covers page reloads and any event that was lost. An entry
+// touched in the last few seconds is newer than the list may be, so a finished
+// operation in the list never overrides it.
+export function syncOperations(ops: Operation[], fetchedAt: number) {
+  for (const op of ops) {
+    const key = keyOf(op.host, op.stack);
+    const st = states.get(key) ?? IDLE;
+    const active =
+      op.phase === "waiting" || op.phase === "pulling" || op.phase === "restarting";
+    const phase: DeployPhase = active ? "running" : op.phase === "ok" ? "ok" : "error";
+    const same = st.opId === op.id;
+    if (same && (st.phase === phase || active)) continue;
+    if (!same && !active && fetchedAt - (st.changedAt ?? 0) < 3_000) continue;
+    states.set(key, {
+      phase,
+      action: op.action,
+      lines: same ? st.lines : [],
+      error: phase === "error" ? (op.error ?? op.phase) : null,
+      opId: op.id,
+      changedAt: st.changedAt,
+    });
+    emit();
+  }
+}
+
+// loadMissedOutput replaces the transcript with the server's when it has more.
+export async function loadMissedOutput(host: string, stack: string) {
+  try {
+    const log = await fetchOperationLog(host, stack);
+    const key = keyOf(host, stack);
+    const st = states.get(key);
+    if (st && st.opId === log.id && log.lines.length > st.lines.length) {
+      update(key, { lines: log.lines });
+    }
+  } catch {
+    /* nothing recorded for this stack */
+  }
 }
 
 export function getDeployState(host: string, stack: string): DeployState {

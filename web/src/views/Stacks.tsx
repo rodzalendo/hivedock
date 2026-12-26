@@ -6,7 +6,6 @@ import {
   createStack,
   deleteStack,
   renameStack,
-  runStackAction,
   restartService,
   fetchUpdates,
   type Stack,
@@ -29,7 +28,9 @@ import HostStrip from "../components/HostStrip";
 import { useHashRoute, navigate } from "../useHashRoute";
 import LogsPanel from "../components/LogsPanel";
 import { DeployActions, DeployOutput } from "../components/DeployConsole";
-import { useDeployState } from "../deployStore";
+import { startStackAction, useDeployState } from "../deployStore";
+import { isActive, useOperations } from "../operations";
+import { clearUnsaved, useIsUnsaved } from "../unsaved";
 import ComposeEditor from "../components/ComposeEditor";
 import EnvEditor from "../components/EnvEditor";
 
@@ -50,7 +51,7 @@ export default function Stacks() {
   // shared link reopens the same stack.
   const route = useHashRoute();
   const selected = route[0] === "stacks" ? (route[1] ?? null) : null;
-  const setSelected = (name: string | null) =>
+  const setSelected = (name: string | null): boolean =>
     name ? navigate("stacks", name) : navigate("stacks");
   const qc = useQueryClient();
 
@@ -78,8 +79,27 @@ export default function Stacks() {
     [stacks, selected],
   );
 
-  const managed = stacks.filter((s) => s.origin === "managed");
-  const external = stacks.filter((s) => s.origin === "external");
+  // Search and quick filters narrow the list only; the open stack stays open.
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<StackFilter | null>(null);
+  const matches: Record<StackFilter, (s: Stack) => boolean> = {
+    updates: (s) => stacksWithUpdate.has(s.name),
+    drift: (s) => !!s.drifted,
+    stopped: (s) => s.status !== "running",
+  };
+  const needle = search.trim().toLowerCase();
+  const visible = stacks.filter(
+    (s) =>
+      (!filter || matches[filter](s)) &&
+      (!needle ||
+        s.name.toLowerCase().includes(needle) ||
+        s.services.some(
+          (v) =>
+            v.name.toLowerCase().includes(needle) || v.image.toLowerCase().includes(needle),
+        )),
+  );
+  const managed = visible.filter((s) => s.origin === "managed");
+  const external = visible.filter((s) => s.origin === "external");
 
   async function handleCreate(name: string, compose?: string) {
     const created = await createStack(name, compose, host);
@@ -94,14 +114,14 @@ export default function Stacks() {
       <div>
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-sm font-medium uppercase tracking-wide text-zinc-400">
-            Stacks
+            {t("nav.stacks")}
           </h2>
           <div className="relative flex items-center gap-2">
             <HostSwitcher
               value={host}
               onChange={(h) => {
-                setSelected(null); // the previous host's stack won't exist here
-                setHost(h);
+                // The previous host's stack won't exist here.
+                if (setSelected(null)) setHost(h);
               }}
             />
             <span className="text-xs text-zinc-600">{stacks.length}</span>
@@ -109,17 +129,53 @@ export default function Stacks() {
           </div>
         </div>
 
-        {isLoading && <p className="text-sm text-zinc-500">Loading…</p>}
+        {isLoading && <p className="text-sm text-zinc-500">{t("common.loading")}</p>}
         {isError && (
           <p className="text-sm text-red-400">
-            Failed to load stacks — {(error as Error).message}
+            {t("stacks.loadFailed")} {(error as Error).message}
           </p>
         )}
 
         {!isLoading && !isError && stacks.length === 0 && (
           <div className="rounded-lg border border-dashed border-zinc-800 p-6 text-sm text-zinc-500">
-            No stacks found. Add a compose file under your stacks directory, or
-            start a container — it’ll appear here.
+            {t("stacks.empty")}
+          </div>
+        )}
+
+        {stacks.length > 0 && (
+          <div className="mb-4 space-y-2">
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={t("stacks.search")}
+              aria-label={t("stacks.search")}
+              className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-sm outline-none focus:border-accent-500"
+            />
+            <div className="flex flex-wrap gap-1.5">
+              {(["updates", "drift", "stopped"] as const)
+                .filter((f) => f !== "updates" || host === "local")
+                .map((f) => {
+                  const on = filter === f;
+                  return (
+                    <button
+                      key={f}
+                      onClick={() => setFilter(on ? null : f)}
+                      aria-pressed={on}
+                      className={`rounded-full border px-2.5 py-0.5 text-xs transition ${
+                        on
+                          ? "border-accent-500/60 bg-accent-500/10 text-accent-500"
+                          : "border-zinc-700 text-zinc-400 hover:bg-zinc-800"
+                      }`}
+                    >
+                      {t(`stacks.filter.${f}`)} {stacks.filter(matches[f]).length}
+                    </button>
+                  );
+                })}
+            </div>
+            {visible.length === 0 && (
+              <p className="pt-2 text-sm text-zinc-500">{t("stacks.noMatch")}</p>
+            )}
           </div>
         )}
 
@@ -158,6 +214,7 @@ export default function Stacks() {
             stack={selectedStack}
             host={host}
             onDeleted={async () => {
+              clearUnsaved(); // its files are gone, nothing left to save
               setSelected(null);
               await qc.invalidateQueries({ queryKey: ["stacks", host] });
             }}
@@ -168,7 +225,7 @@ export default function Stacks() {
           />
         ) : (
           <div className="flex h-full min-h-40 items-center justify-center rounded-xl border border-zinc-800 text-sm text-zinc-600">
-            Select a stack to see its containers
+            {t("stacks.selectOne")}
           </div>
         )}
       </div>
@@ -176,6 +233,8 @@ export default function Stacks() {
     </div>
   );
 }
+
+type StackFilter = "updates" | "drift" | "stopped";
 
 // HostSwitcher lets the Stacks view target a connected agent instead of the
 // local host (docs/MULTIHOST.md). It only appears once at least one agent is
@@ -255,12 +314,12 @@ function NewStack({
     const trimmed = name.trim();
     if (!trimmed) return;
     if (existing.includes(trimmed)) {
-      setError("A stack with that name already exists.");
+      setError(t("stacks.nameTaken"));
       return;
     }
     const compose = mode === "run" ? conv?.yaml : undefined;
     if (mode === "run" && !compose) {
-      setError("Paste a docker run command first.");
+      setError(t("stacks.pasteFirst"));
       return;
     }
     setBusy(true);
@@ -269,7 +328,7 @@ function NewStack({
       await onCreate(trimmed, compose);
       reset();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to create stack.");
+      setError(err instanceof Error ? err.message : t("common.wentWrong"));
       setBusy(false);
     }
   }
@@ -458,6 +517,7 @@ function StackRow({
   hasUpdate?: boolean;
   onClick: () => void;
 }) {
+  const { t } = useI18n();
   const running = stack.services.filter((s) => s.state === "running").length;
   const unhealthy = stack.services.some((s) => s.health === "unhealthy");
   return (
@@ -476,24 +536,23 @@ function StackRow({
           {hasUpdate && (
             <span
               className="rounded bg-hive-600/20 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-hive-500"
-              title="An image update is available for this stack"
+              title={t("stacks.updateHelp")}
             >
-              update
+              {t("stacks.badge.update")}
             </span>
           )}
           {unhealthy && (
             <span
               className="rounded bg-red-500/15 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-red-400"
-              title="A container in this stack is running but unhealthy"
+              title={t("stacks.unhealthyHelp")}
             >
-              unhealthy
+              {t("stacks.badge.unhealthy")}
             </span>
           )}
           {stack.drifted && <DriftBadge />}
           <span className="text-xs text-zinc-500">
             {running}/{stack.services.length}
           </span>
-          <OriginBadge origin={stack.origin} />
         </span>
       </button>
     </li>
@@ -513,6 +572,7 @@ function StackDetail({
   onDeleted: () => void | Promise<void>;
   onRenamed: (newName: string) => void | Promise<void>;
 }) {
+  const { t } = useI18n();
   const managed = stack.origin === "managed";
   const services = stack.services ?? [];
   const driftedServices = services.filter((s) => s.drifted).map((s) => s.name);
@@ -532,7 +592,7 @@ function StackDetail({
             {version && (
               <span
                 className="font-mono text-[11px] text-zinc-500"
-                title="Version (from the image tag)"
+                title={t("stacks.versionHelp")}
               >
                 {version}
               </span>
@@ -543,17 +603,17 @@ function StackDetail({
             <DriftInfo
               services={driftedServices}
               onForceRecreate={
-                managed ? () => void runStackAction(stack.name, "recreate", host) : undefined
+                managed ? () => void startStackAction(host, stack.name, "recreate") : undefined
               }
             />
           )}
-          <span className="text-xs capitalize text-zinc-500">{stack.status}</span>
+          <span className="text-xs text-zinc-500">{t(`stacks.status.${stack.status}`)}</span>
           {services.some((s) => s.health === "unhealthy") && (
             <span
               className="rounded bg-red-500/15 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-red-400"
-              title="A container in this stack is running but unhealthy"
+              title={t("stacks.unhealthyHelp")}
             >
-              unhealthy
+              {t("stacks.badge.unhealthy")}
             </span>
           )}
           {managed && (
@@ -584,16 +644,16 @@ function StackDetail({
 
         <div className="border-t border-zinc-800 px-5 py-4">
           <h3 className="mb-2 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
-            Containers
+            {t("stacks.containers")}
           </h3>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-left text-xs text-zinc-500">
-                  <th className="pb-2 pr-4 font-medium">Service</th>
-                  <th className="pb-2 pr-4 font-medium">Image</th>
-                  <th className="pb-2 pr-4 font-medium">State</th>
-                  <th className="pb-2 font-medium">Ports</th>
+                  <th className="pb-2 pr-4 font-medium">{t("stacks.col.service")}</th>
+                  <th className="pb-2 pr-4 font-medium">{t("stacks.col.image")}</th>
+                  <th className="pb-2 pr-4 font-medium">{t("stacks.col.state")}</th>
+                  <th className="pb-2 font-medium">{t("stacks.col.ports")}</th>
                   {managed && <th className="pb-2" />}
                 </tr>
               </thead>
@@ -703,28 +763,48 @@ function OutputCard({
 // ConfigCard holds the stack's editable files — the compose file and its
 // .env — in one card with a small toggle between them.
 function ConfigCard({ stack, host }: { stack: string; host: string }) {
+  const { t } = useI18n();
   const [file, setFile] = useState<"compose" | "env">("compose");
+  // Once opened, an editor stays mounted while hidden: switching tabs must not
+  // throw away unsaved text.
+  const [envOpened, setEnvOpened] = useState(false);
+  const unsaved = {
+    compose: useIsUnsaved(`${host}/${stack}/compose`),
+    env: useIsUnsaved(`${host}/${stack}/env`),
+  };
   return (
     <div className="self-start rounded-xl border border-zinc-800 bg-zinc-900/40">
       <div className="flex items-center gap-1 border-b border-zinc-800 px-4 py-2">
         {(["compose", "env"] as const).map((f) => (
           <button
             key={f}
-            onClick={() => setFile(f)}
-            className={`rounded-md px-2.5 py-1 text-xs font-medium uppercase tracking-wide transition ${
+            onClick={() => {
+              setFile(f);
+              if (f === "env") setEnvOpened(true);
+            }}
+            className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium uppercase tracking-wide transition ${
               file === f
                 ? "bg-zinc-800 text-zinc-100"
                 : "text-zinc-500 hover:text-zinc-300"
             }`}
           >
             {f === "compose" ? "Compose" : "Env"}
+            {unsaved[f] && (
+              <span
+                className="inline-block h-1.5 w-1.5 rounded-full bg-amber-500"
+                title={t("stacks.unsaved")}
+              />
+            )}
           </button>
         ))}
       </div>
-      {file === "compose" ? (
+      <div className={file === "compose" ? undefined : "hidden"}>
         <ComposeEditor key={stack} stack={stack} host={host} />
-      ) : (
-        <EnvEditor key={stack} stack={stack} host={host} />
+      </div>
+      {envOpened && (
+        <div className={file === "env" ? undefined : "hidden"}>
+          <EnvEditor key={stack} stack={stack} host={host} />
+        </div>
       )}
     </div>
   );
@@ -769,7 +849,7 @@ function StackActions({
       await renameStack(stack.name, target, host);
       await onRenamed(target);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Rename failed.");
+      setError(err instanceof Error ? err.message : t("common.wentWrong"));
       setBusy(false);
     }
   }
@@ -781,7 +861,7 @@ function StackActions({
       await deleteStack(stack.name, deleteVolumes, host);
       await onDeleted();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Delete failed.");
+      setError(err instanceof Error ? err.message : t("common.wentWrong"));
       setBusy(false);
     }
   }
@@ -802,7 +882,7 @@ function StackActions({
             disabled={busy}
             className="rounded-md bg-accent-600 px-2 py-1 text-xs font-medium text-zinc-950 transition hover:bg-accent-500 disabled:opacity-40"
           >
-            {busy ? "…" : "Save"}
+            {busy ? "…" : t("common.save")}
           </button>
           <button
             type="button"
@@ -822,22 +902,22 @@ function StackActions({
       <div className="flex flex-col items-end gap-1">
         <div className="flex items-center gap-2">
           <span className="text-xs text-zinc-400">
-            Delete <span className="font-medium text-zinc-200">{stack.name}</span>?
-            {running && " Containers will be stopped first."}
+            {t("stacks.deleteAsk", { name: stack.name })}
+            {running && ` ${t("stacks.deleteStops")}`}
           </span>
           <button
             onClick={doDelete}
             disabled={busy}
             className="rounded-md border border-red-500/40 bg-red-500/10 px-2 py-1 text-xs font-medium text-red-400 transition hover:bg-red-500/20 disabled:opacity-40"
           >
-            {busy ? "Deleting…" : "Delete"}
+            {busy ? t("stacks.deleting") : t("stacks.delete")}
           </button>
           <button
             onClick={reset}
             disabled={busy}
             className="rounded-md px-1.5 py-1 text-xs text-zinc-500 hover:text-zinc-300"
           >
-            Cancel
+            {t("common.cancel")}
           </button>
         </div>
         <label className="flex items-center gap-1.5 text-[11px] text-zinc-400">
@@ -856,7 +936,7 @@ function StackActions({
           ) : deleteVolumes ? (
             <span className="text-red-400">{t("stacks.deleteVolumesHelp")}</span>
           ) : (
-            "Removes the stack directory, its compose file, and its containers. This can't be undone."
+            t("stacks.deleteHelp")
           )}
         </span>
       </div>
@@ -868,27 +948,26 @@ function StackActions({
       <button
         onClick={() => setMode("rename")}
         disabled={running}
-        title={running ? "Stop the stack first to rename it" : "Rename this stack"}
+        title={running ? t("stacks.renameStopFirst") : t("stacks.rename")}
         className="flex items-center gap-1.5 rounded-lg border border-accent-500/40 px-3 py-1.5 text-sm font-medium text-accent-500 transition hover:bg-accent-500/10 disabled:cursor-not-allowed disabled:opacity-40"
       >
         <PencilIcon className="h-3.5 w-3.5" />
-        Rename
+        {t("stacks.rename")}
       </button>
       <button
         onClick={() => setMode("delete")}
-        title="Delete this stack"
+        title={t("stacks.delete")}
         className="flex items-center gap-1.5 rounded-lg border border-red-500/40 px-3 py-1.5 text-sm font-medium text-red-400 transition hover:bg-red-500/10"
       >
         <TrashIcon className="h-3.5 w-3.5" />
-        Delete
+        {t("stacks.delete")}
       </button>
     </div>
   );
 }
 
 // ServiceRow is one container line; managed stacks (stack prop set) get a
-// per-service restart button. The spinner clears when the operation's
-// deploy:end event lands (the restart itself streams to the console above).
+// per-service restart button, whose spinner follows the server's operation.
 function ServiceRow({
   svc,
   stack,
@@ -898,46 +977,28 @@ function ServiceRow({
   stack?: string;
   host?: string;
 }) {
-  const [busy, setBusy] = useState(false);
+  const { t } = useI18n();
+  const qc = useQueryClient();
+  const { operations } = useOperations();
+  const [posting, setPosting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [shell, setShell] = useState(false);
   const canShell = svc.state === "running" && !!svc.containerId;
 
-  useEffect(() => {
-    if (!busy) return;
-    const onDeploy = (ev: Event) => {
-      const msg = (ev as CustomEvent).detail as {
-        type: string;
-        payload?: { host?: string; stack?: string; service?: string };
-      };
-      if (
-        msg.type === "deploy:end" &&
-        (msg.payload?.host ?? "local") === host &&
-        msg.payload?.stack === stack &&
-        msg.payload?.service === svc.name
-      ) {
-        setBusy(false);
-      }
-    };
-    window.addEventListener("hivedock:deploy", onDeploy);
-    // Never spin forever if the socket drops mid-operation.
-    const timer = window.setTimeout(() => setBusy(false), 120_000);
-    return () => {
-      window.removeEventListener("hivedock:deploy", onDeploy);
-      window.clearTimeout(timer);
-    };
-  }, [busy, stack, svc.name, host]);
+  const op = operations.find((o) => o.host === host && o.stack === stack && isActive(o));
+  const busy = posting || op?.service === svc.name;
 
   async function onRestart() {
     if (!stack || busy) return;
-    setBusy(true);
+    setPosting(true);
     setError(null);
     try {
       await restartService(stack, svc.name, host);
+      await qc.invalidateQueries({ queryKey: ["operations"] });
     } catch (err) {
-      setBusy(false);
-      setError(err instanceof Error ? err.message : "Restart failed.");
+      setError(err instanceof Error ? err.message : t("common.wentWrong"));
     }
+    setPosting(false);
   }
 
   return (
@@ -975,7 +1036,7 @@ function ServiceRow({
             {canShell && (
               <button
                 onClick={() => setShell(true)}
-                title={`Open a shell in ${svc.name}`}
+                title={t("stacks.openShell", { name: svc.name })}
                 className="rounded-md border border-zinc-700 p-1.5 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-200"
               >
                 <TerminalIcon className="h-3.5 w-3.5" />
@@ -983,8 +1044,8 @@ function ServiceRow({
             )}
             <button
               onClick={onRestart}
-              disabled={busy}
-              title={`Restart ${svc.name}`}
+              disabled={busy || !!op}
+              title={`${t("stacks.restart")}: ${svc.name}`}
               className="rounded-md border border-zinc-700 p-1.5 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-200 disabled:opacity-50"
             >
               {busy ? (

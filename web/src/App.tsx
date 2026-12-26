@@ -6,6 +6,9 @@ import Updates from "./views/Updates";
 import Settings from "./views/Settings";
 import Hosts from "./views/Hosts";
 import ErrorBoundary from "./components/ErrorBoundary";
+import OperationWatcher from "./components/OperationWatcher";
+import { isActive, useOperations } from "./operations";
+import { confirmLeave, setLeaveQuestion } from "./unsaved";
 import { useLiveUpdates } from "./useLiveUpdates";
 import { useHashRoute, navigate } from "./useHashRoute";
 import { useI18n } from "./i18n";
@@ -26,6 +29,7 @@ import {
   UpdatesIcon,
   SettingsIcon,
   HostsIcon,
+  SpinnerIcon,
 } from "./components/icons";
 
 type View = "home" | "stacks" | "updates" | "settings" | "hosts";
@@ -59,6 +63,9 @@ export default function App() {
   const qc = useQueryClient();
   const { t } = useI18n();
   useLiveUpdates();
+  useEffect(() => setLeaveQuestion(t("stacks.leaveUnsaved")), [t]);
+  const { operations } = useOperations();
+  const updating = operations.some((o) => o.kind === "update" && isActive(o));
 
   const { data: auth } = useQuery({
     queryKey: ["auth-status"],
@@ -87,6 +94,7 @@ export default function App() {
   const navItems = (hosts?.length ?? 0) > 1 ? [...nav, hostsNav] : nav;
 
   async function handleLogout() {
+    if (!confirmLeave()) return;
     try {
       await logout();
     } finally {
@@ -130,7 +138,10 @@ export default function App() {
             >
               <Icon className="h-[15px] w-[15px] shrink-0" />
               {t(labelKey)}
-              {id === "updates" && updateCount > 0 && (
+              {id === "updates" && updating && (
+                <SpinnerIcon className="h-3.5 w-3.5 text-hive-500 md:ml-auto" />
+              )}
+              {id === "updates" && !updating && updateCount > 0 && (
                 <span className="rounded-full border border-hive-500/30 bg-hive-500/[0.14] px-1.5 py-0.5 font-mono text-[10.5px] font-medium leading-none text-hive-500 md:ml-auto">
                   {updateCount}
                 </span>
@@ -156,6 +167,7 @@ export default function App() {
           {view === "hosts" && <Hosts />}
         </ErrorBoundary>
       </main>
+      <OperationWatcher />
     </div>
   );
 }

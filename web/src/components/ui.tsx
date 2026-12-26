@@ -53,6 +53,7 @@ export function ServiceDot({
 // healthy containers or ones without a health check — only the states worth
 // flagging (a running-but-failing container, or one still warming up).
 export function HealthBadge({ health }: { health?: string }) {
+  const { t } = useI18n();
   if (health !== "unhealthy" && health !== "starting") return null;
   const unhealthy = health === "unhealthy";
   return (
@@ -62,22 +63,23 @@ export function HealthBadge({ health }: { health?: string }) {
       }`}
       title={
         unhealthy
-          ? "The container is running but its health check is failing"
-          : "The container is running but its health check is still starting"
+          ? t("stacks.unhealthyHelp")
+          : t("stacks.healthStartingHelp")
       }
     >
-      {unhealthy ? "unhealthy" : "starting"}
+      {unhealthy ? t("stacks.badge.unhealthy") : t("stacks.badge.starting")}
     </span>
   );
 }
 
 export function DriftBadge() {
+  const { t } = useI18n();
   return (
     <span
       className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-amber-400"
-      title="The running container's config differs from the compose file on disk — click the badge in the stack view for details"
+      title={t("drift.short")}
     >
-      drift
+      {t("drift.badge")}
     </span>
   );
 }
@@ -93,6 +95,7 @@ export function DriftInfo({
   services?: string[];
   onForceRecreate?: () => void;
 }) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -111,36 +114,26 @@ export function DriftInfo({
       <button
         onClick={() => setOpen((v) => !v)}
         className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-amber-400 transition hover:bg-amber-500/25"
-        title="What does drift mean?"
+        title={t("drift.short")}
       >
-        drift
+        {t("drift.badge")}
       </button>
       {open && (
         <div className="absolute left-0 z-20 mt-1.5 w-80 rounded-lg border border-zinc-700 bg-zinc-900 p-4 text-left shadow-xl">
           <h4 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-amber-400">
-            Configuration drift
+            {t("drift.title")}
           </h4>
           <p className="text-xs leading-relaxed text-zinc-300">
-            The running container's configuration fingerprint doesn't match the
-            compose file on disk. Common causes: the file was edited after the
-            last deploy, or the container was{" "}
-            <span className="font-medium text-zinc-100">
-              deployed by another tool
-            </span>{" "}
-            (or another compose version), which stamps a different fingerprint
-            even for an identical file. It is not about image updates.
+            {t("drift.explain")}
           </p>
           {services && services.length > 0 && (
             <p className="mt-2 text-xs text-zinc-400">
-              Drifted service{services.length === 1 ? "" : "s"}:{" "}
+              {t("drift.services")}{" "}
               <span className="font-mono text-zinc-200">{services.join(", ")}</span>
             </p>
           )}
           <p className="mt-2 text-xs leading-relaxed text-zinc-500">
-            <span className="font-medium text-accent-500">Deploy</span> recreates
-            only what compose itself considers changed — so a fingerprint from
-            another tool can survive it. Force recreate rebuilds the containers
-            from this file unconditionally, which always clears the badge.
+            {t("drift.fix")}
           </p>
           {onForceRecreate && (
             <button
@@ -150,7 +143,7 @@ export function DriftInfo({
               }}
               className="mt-3 rounded-lg border border-amber-500/40 px-2.5 py-1 text-xs font-medium text-amber-400 transition hover:bg-amber-500/10"
             >
-              Force recreate now
+              {t("drift.recreate")}
             </button>
           )}
         </div>
@@ -162,6 +155,7 @@ export function DriftInfo({
 // HelpTip is a round "?" next to a section header that reveals the section's
 // explanation in a popover — keeps the page clean without losing the docs.
 export function HelpTip({ children }: { children: React.ReactNode }) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLSpanElement>(null);
 
@@ -179,8 +173,8 @@ export function HelpTip({ children }: { children: React.ReactNode }) {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        aria-label="What is this?"
-        title="What is this?"
+        aria-label={t("common.whatIsThis")}
+        title={t("common.whatIsThis")}
         className="flex h-4 w-4 items-center justify-center rounded-full border border-zinc-600 text-[10px] font-semibold leading-none text-zinc-500 transition hover:border-zinc-400 hover:text-zinc-200"
       >
         ?
@@ -202,6 +196,7 @@ export function WrapToggle({
   wrap: boolean;
   onChange: (v: boolean) => void;
 }) {
+  const { t } = useI18n();
   return (
     <label className="flex cursor-pointer items-center gap-1.5 text-[11px] text-zinc-500">
       <input
@@ -210,7 +205,7 @@ export function WrapToggle({
         onChange={(e) => onChange(e.target.checked)}
         className="accent-accent-500"
       />
-      Wrap
+      {t("common.wrap")}
     </label>
   );
 }
@@ -227,8 +222,8 @@ export function OriginBadge({ origin }: { origin: Origin }) {
       }`}
       title={
         managed
-          ? "Defined by a compose file in your stacks directory"
-          : "Running but not managed by HiveDock — read-only"
+          ? t("stacks.managedHelp")
+          : t("stacks.externalHelp")
       }
     >
       {managed ? t("stacks.managed") : t("stacks.external")}

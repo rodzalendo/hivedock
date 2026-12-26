@@ -80,6 +80,9 @@ func newServer(ctx context.Context, cfg config.Config, logger *slog.Logger, db *
 		verify:  cosignVerifier{},  // §3.2 in-app signature verification (bundled cosign)
 		selfReg: regClient,         // resolves the candidate release digest to verify
 		hosts:   newHostRegistry(), // multi-host: connected remote agents (docs/MULTIHOST.md)
+		ops:     newOpTracker(db, logger),
+
+		updateSlots: make(chan struct{}, maxParallelUpdates),
 	}
 	// The local host's stack-management backend: the portable hostops core over
 	// this manager's STACKS_DIR + docker socket + git auto-commit. Remote hosts get
@@ -169,6 +172,11 @@ func newServer(ctx context.Context, cfg config.Config, logger *slog.Logger, db *
 			r.Get("/updates", api.listUpdates)
 			r.Post("/updates/check", api.checkUpdates)
 			r.Put("/updates/ignore", api.setIgnore)
+			r.Post("/updates/apply", api.applyUpdates)
+			r.Post("/updates/retry", api.retryUpdate)
+			r.Get("/operations", api.listOperations)
+			r.Get("/operations/log", api.operationLog)
+			r.Delete("/operations", api.dismissOperations)
 			r.Get("/home", api.listHome)
 			r.Get("/home/layout", api.getHomeLayout)
 			r.Put("/home/layout", api.putHomeLayout)
@@ -205,6 +213,9 @@ type api struct {
 	login   *loginLimiter         // brute-force damper for login/setup
 	hosts   *hostRegistry         // multi-host: connected remote agents (docs/MULTIHOST.md)
 	local   *hostops.LocalBackend // the local host's stack-management backend (docs/MULTIHOST.md)
+
+	ops         *opTracker    // latest compose operation per stack
+	updateSlots chan struct{} // bounds parallel stack updates
 
 	checking     atomic.Bool // guards against concurrent update-check runs
 	selfUpdating atomic.Bool // guards against concurrent self-updates

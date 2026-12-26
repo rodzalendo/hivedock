@@ -57,6 +57,9 @@ function mockApi(appUpdate?: unknown) {
           },
         ]);
       }
+      if (url.includes("/api/operations")) {
+        return jsonResponse({ operations: [], checking: false });
+      }
       if (url.includes("/api/updates")) {
         return jsonResponse([]);
       }

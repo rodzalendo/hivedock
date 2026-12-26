@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLogs } from "../useLogs";
+import { useI18n } from "../i18n";
 
 // A palette so each service's lines get a stable color prefix.
 const serviceColors = [
@@ -58,6 +59,7 @@ export default function LogsPanel({
   services: string[];
   host?: string;
 }) {
+  const { t } = useI18n();
   const [follow, setFollow] = useState(true);
   const [serviceFilter, setServiceFilter] = useState<string>("all");
   const [expanded, setExpanded] = useState(false);
@@ -96,7 +98,7 @@ export default function LogsPanel({
       .map((l) => (services.length > 1 ? `${l.service}  ${l.line}` : l.line))
       .join("\n");
     const ok = await copyText(text);
-    setCopied(ok ? `Copied ${slice.length} line${slice.length === 1 ? "" : "s"}` : "Copy failed");
+    setCopied(ok ? t("logs.copied", { n: slice.length }) : t("logs.copyFailed"));
     window.setTimeout(() => setCopied(null), 1800);
   }
 
@@ -109,7 +111,7 @@ export default function LogsPanel({
           onChange={(e) => setFollow(e.target.checked)}
           className="accent-accent-500"
         />
-        Follow
+        {t("stacks.follow")}
       </label>
 
       {services.length > 1 && (
@@ -118,7 +120,7 @@ export default function LogsPanel({
           onChange={(e) => setServiceFilter(e.target.value)}
           className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-300"
         >
-          <option value="all">All services</option>
+          <option value="all">{t("logs.allServices")}</option>
           {services.map((s) => (
             <option key={s} value={s}>
               {s}
@@ -133,7 +135,7 @@ export default function LogsPanel({
             connected ? "bg-green-500" : "bg-zinc-600"
           }`}
         />
-        {connected ? "streaming" : follow ? "connecting…" : "paused"}
+        {t(connected ? "logs.streaming" : follow ? "logs.connecting" : "logs.paused")}
       </span>
 
       {/* Actions sit on the right — where window/toolbar controls are expected. */}
@@ -143,9 +145,9 @@ export default function LogsPanel({
         <button
           onClick={() => setExpanded((v) => !v)}
           className="rounded border border-zinc-700 px-2 py-1 text-zinc-300 transition hover:bg-zinc-800"
-          title={expanded ? "Shrink logs" : "Enlarge logs for reading"}
+          title={expanded ? t("logs.shrink") : t("stacks.enlarge")}
         >
-          {expanded ? "Shrink" : "Enlarge"}
+          {expanded ? t("logs.shrink") : t("stacks.enlarge")}
         </button>
       </div>
     </div>
@@ -160,7 +162,7 @@ export default function LogsPanel({
     >
       {shown.length === 0 ? (
         <p className="text-zinc-600">
-          {follow ? "Waiting for output…" : "Follow is paused."}
+          {follow ? t("logs.waiting") : t("logs.paused")}
         </p>
       ) : (
         shown.map((l) => (
@@ -217,6 +219,7 @@ function CopyMenu({
   onCopy: (count?: number) => void;
   disabled: boolean;
 }) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -234,14 +237,14 @@ function CopyMenu({
         onClick={() => onCopy()}
         disabled={disabled}
         className="rounded-l border border-zinc-700 px-2 py-1 text-zinc-300 transition hover:bg-zinc-800 disabled:opacity-40"
-        title="Copy all shown lines"
+        title={t("logs.copyAll")}
       >
-        Copy
+        {t("logs.copy")}
       </button>
       <button
         onClick={() => setOpen((v) => !v)}
         disabled={disabled}
-        aria-label="Copy options"
+        aria-label={t("logs.copy")}
         className="rounded-r border border-l-0 border-zinc-700 px-1.5 py-1 text-zinc-400 transition hover:bg-zinc-800 disabled:opacity-40"
       >
         ▾
@@ -257,7 +260,7 @@ function CopyMenu({
               }}
               className="block w-full px-3 py-1.5 text-left text-xs text-zinc-300 hover:bg-zinc-800"
             >
-              Last {n}
+              {t("logs.last", { n })}
             </button>
           ))}
           <button
@@ -267,7 +270,7 @@ function CopyMenu({
             }}
             className="block w-full px-3 py-1.5 text-left text-xs text-zinc-300 hover:bg-zinc-800"
           >
-            All shown
+            {t("logs.copyAll")}
           </button>
         </div>
       )}

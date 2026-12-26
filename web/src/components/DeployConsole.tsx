@@ -1,9 +1,9 @@
 import { useEffect, useRef } from "react";
-import { runStackAction, type StackAction } from "../api";
+import type { StackAction } from "../api";
 import { useI18n } from "../i18n";
 import {
-  markFailed,
-  markStarted,
+  loadMissedOutput,
+  startStackAction,
   useDeployState,
   type DeployPhase,
 } from "../deployStore";
@@ -14,38 +14,37 @@ import {
   SpinnerIcon,
   StopIcon,
 } from "./icons";
+import { useOperations } from "../operations";
+import { PhaseLabel, PullBar } from "./UpdateProgress";
 
 const actions: {
   id: StackAction;
   labelKey: string;
-  title: string;
+  titleKey: string;
   Icon: (p: { className?: string }) => JSX.Element;
 }[] = [
   {
     id: "up",
     labelKey: "stacks.deploy",
-    title:
-      "docker compose up -d — create/recreate and start containers from the compose file. Run this to apply edits or pulled images.",
+    titleKey: "stacks.help.up",
     Icon: PlayIcon,
   },
   {
     id: "pull",
     labelKey: "stacks.pull",
-    title:
-      "docker compose pull — download newer images for the tags in the compose file. It does NOT restart anything; press Deploy afterward to apply.",
+    titleKey: "stacks.help.pull",
     Icon: DownloadIcon,
   },
   {
     id: "restart",
     labelKey: "stacks.restart",
-    title: "docker compose restart — restart the containers without recreating them.",
+    titleKey: "stacks.help.restart",
     Icon: RestartIcon,
   },
   {
     id: "stop",
     labelKey: "stacks.stop",
-    title:
-      "docker compose stop — stop the containers but keep them (start again with Deploy).",
+    titleKey: "stacks.help.stop",
     Icon: StopIcon,
   },
   // "down" (stop AND remove containers) was dropped from the UI: Stop covers
@@ -61,29 +60,14 @@ export function DeployActions({ stack, host = "local" }: { stack: string; host?:
   const { phase } = useDeployState(host, stack);
   const running = phase === "running";
 
-  async function trigger(a: StackAction) {
-    if (running) return;
-    markStarted(host, stack, a);
-    try {
-      await runStackAction(stack, a, host);
-      // Output + final status arrive via deploy:* events.
-    } catch (err) {
-      markFailed(
-        host,
-        stack,
-        err instanceof Error ? err.message : "failed to start operation",
-      );
-    }
-  }
-
   return (
     <div className="flex flex-wrap gap-2 px-5 py-4">
       {actions.map((a) => (
         <button
           key={a.id}
-          onClick={() => trigger(a.id)}
+          onClick={() => void startStackAction(host, stack, a.id)}
           disabled={running}
-          title={a.title}
+          title={t(a.titleKey)}
           className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition disabled:opacity-40 ${
             a.id === "up"
               ? "bg-accent-600 text-zinc-950 hover:bg-accent-500"
@@ -109,9 +93,16 @@ export function DeployActions({ stack, host = "local" }: { stack: string; host?:
 // another page is all still here when they come back.
 export function DeployOutput({ stack, host = "local" }: { stack: string; host?: string }) {
   const { t } = useI18n();
-  const { phase, action, lines, error } = useDeployState(host, stack);
+  const { phase, action, lines, error, opId } = useDeployState(host, stack);
+  const { operations } = useOperations();
+  const op = operations.find((o) => o.host === host && o.stack === stack);
   const paneRef = useRef<HTMLDivElement>(null);
   const running = phase === "running";
+
+  // Fill in output from before a reload, or that the socket dropped.
+  useEffect(() => {
+    if (opId) void loadMissedOutput(host, stack);
+  }, [host, stack, opId, phase]);
 
   // Auto-scroll to the latest line, including on remount (returning to the
   // page mid-operation should land at the tail, not the top).
@@ -128,11 +119,16 @@ export function DeployOutput({ stack, host = "local" }: { stack: string; host?: 
     <div className="px-5 py-4">
       <div className="mb-1.5 flex items-center gap-2 text-xs">
         <StatusPill phase={phase} />
-        {running && <SpinnerIcon className="h-3.5 w-3.5 text-zinc-500" />}
         {action && (
           <span className="font-mono text-zinc-500">docker compose {action}</span>
         )}
+        {running && op && op.id === opId && <PhaseLabel op={op} />}
       </div>
+      {running && op && op.id === opId && (
+        <div className="mb-2">
+          <PullBar op={op} />
+        </div>
+      )}
       <div
         ref={paneRef}
         className="h-96 overflow-auto rounded-lg bg-zinc-950 p-3 font-mono text-[11px] leading-relaxed text-zinc-300"
@@ -152,16 +148,17 @@ export function DeployOutput({ stack, host = "local" }: { stack: string; host?: 
 }
 
 function StatusPill({ phase }: { phase: DeployPhase }) {
-  const map: Record<DeployPhase, { label: string; cls: string }> = {
-    idle: { label: "idle", cls: "bg-zinc-700/40 text-zinc-400" },
-    running: { label: "running", cls: "bg-amber-500/15 text-amber-400" },
-    ok: { label: "done", cls: "bg-green-500/15 text-green-400" },
-    error: { label: "failed", cls: "bg-red-500/15 text-red-400" },
+  const map: Record<DeployPhase, { key: string; cls: string }> = {
+    idle: { key: "idle", cls: "bg-zinc-700/40 text-zinc-400" },
+    running: { key: "running", cls: "bg-amber-500/15 text-amber-400" },
+    ok: { key: "ok", cls: "bg-green-500/15 text-green-400" },
+    error: { key: "error", cls: "bg-red-500/15 text-red-400" },
   };
-  const { label, cls } = map[phase];
+  const { t } = useI18n();
+  const { key, cls } = map[phase];
   return (
     <span className={`rounded px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide ${cls}`}>
-      {label}
+      {t(`op.status.${key}`)}
     </span>
   );
 }

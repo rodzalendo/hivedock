@@ -7,6 +7,8 @@ import { useTheme, isLightTheme } from "../theme";
 import { appEditorTheme } from "../editorTheme";
 import { useEditorWrap } from "../useEditorWrap";
 import { useI18n } from "../i18n";
+import { startStackAction, useDeployState } from "../deployStore";
+import { useMarkUnsaved } from "../unsaved";
 import { WrapToggle } from "./ui";
 import {
   fetchCompose,
@@ -25,8 +27,8 @@ type Feedback =
 
 // ComposeEditor loads a managed stack's compose file into a CodeMirror (YAML)
 // editor. Validate runs `docker compose config` server-side; Save validates then
-// writes the file. Save ≠ deploy — the running stack is untouched (drift will
-// show until the user deploys from the Deploy tab).
+// writes the file. Save alone leaves the running stack untouched (drift shows
+// until it is deployed); Save & Deploy applies it straight away.
 export default function ComposeEditor({
   stack,
   host = "local",
@@ -62,6 +64,10 @@ export default function ComposeEditor({
   }, [data]);
 
   const dirty = text !== savedText;
+  useMarkUnsaved(`${host}/${stack}/compose`, dirty);
+  const deploying = useDeployState(host, stack).phase === "running";
+  // Remembered across a save conflict, so resolving it still does what was asked.
+  const [deployAfter, setDeployAfter] = useState(false);
 
   async function onValidate() {
     setBusy(true);
@@ -70,8 +76,8 @@ export default function ComposeEditor({
       const res: ValidateResult = await validateCompose(stack, text, host);
       setFeedback(
         res.valid
-          ? { kind: "valid", msg: "Valid compose file." }
-          : { kind: "invalid", msg: res.error ?? "Invalid compose file." },
+          ? { kind: "valid", msg: t("stacks.valid") }
+          : { kind: "invalid", msg: res.error ?? t("stacks.invalid") },
       );
     } catch (err) {
       setFeedback({ kind: "error", msg: errMsg(err) });
@@ -82,8 +88,9 @@ export default function ComposeEditor({
 
   // save writes text against the given base hash. onSave uses the loaded hash;
   // the conflict "Overwrite" button re-saves against the current on-disk hash.
-  async function save(base: string) {
+  async function save(base: string, deploy: boolean) {
     setBusy(true);
+    setDeployAfter(deploy);
     setFeedback({ kind: "none" });
     try {
       const res = await saveCompose(stack, text, base, host);
@@ -95,7 +102,8 @@ export default function ComposeEditor({
       setText(res.file.content);
       setBaseSha(res.file.sha256);
       setConflict(null);
-      setFeedback({ kind: "saved", msg: "Saved. Deploy from the Deploy tab to apply." });
+      setFeedback({ kind: "saved", msg: t(deploy ? "stacks.savedDeploying" : "stacks.saved") });
+      if (deploy) void startStackAction(host, stack, "up");
     } catch (err) {
       // A 422 carries compose's own validation message.
       setFeedback({ kind: "invalid", msg: errMsg(err) });
@@ -115,12 +123,12 @@ export default function ComposeEditor({
   }
 
   if (isLoading) {
-    return <p className="px-5 py-4 text-sm text-zinc-500">Loading compose file…</p>;
+    return <p className="px-5 py-4 text-sm text-zinc-500">{t("common.loading")}</p>;
   }
   if (isError) {
     return (
       <p className="px-5 py-4 text-sm text-red-400">
-        Failed to load compose file — {(error as Error).message}
+        {t("stacks.fileLoadFailed")} {(error as Error).message}
       </p>
     );
   }
@@ -131,7 +139,7 @@ export default function ComposeEditor({
         <span className="font-mono text-[11px] text-zinc-500">{data?.path}</span>
         {dirty && (
           <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-amber-400">
-            unsaved
+            {t("stacks.unsaved")}
           </span>
         )}
         <span className="ml-auto">
@@ -156,9 +164,16 @@ export default function ComposeEditor({
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <button
-          onClick={() => void save(baseSha)}
-          disabled={busy || !dirty}
+          onClick={() => void save(baseSha, true)}
+          disabled={busy || !dirty || deploying}
           className="rounded-lg bg-accent-600 px-3 py-1.5 text-sm font-medium text-zinc-950 transition hover:bg-accent-500 disabled:opacity-40"
+        >
+          {t("stacks.saveDeploy")}
+        </button>
+        <button
+          onClick={() => void save(baseSha, false)}
+          disabled={busy || !dirty}
+          className="rounded-lg border border-zinc-700 px-3 py-1.5 text-sm text-zinc-300 transition hover:bg-zinc-800 disabled:opacity-40"
         >
           {t("common.save")}
         </button>
@@ -186,25 +201,24 @@ export default function ComposeEditor({
 
       {conflict && (
         <div className="mt-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
-          <p className="font-medium text-amber-300">{conflict.message}</p>
+          <p className="font-medium text-amber-300">{t("stacks.conflictTitle")}</p>
           <p className="mt-1 text-amber-200/80">
-            Someone (or something) changed this file on disk since you opened it.
-            Keep your version, or discard your edits and load theirs.
+            {t("stacks.conflictHelp")}
           </p>
           <div className="mt-2 flex flex-wrap gap-2">
             <button
-              onClick={() => void save(conflict.sha256)}
+              onClick={() => void save(conflict.sha256, deployAfter)}
               disabled={busy}
               className="rounded-md bg-amber-500 px-2.5 py-1 font-medium text-zinc-950 transition hover:bg-amber-400 disabled:opacity-50"
             >
-              Overwrite with mine
+              {t("stacks.overwriteMine")}
             </button>
             <button
               onClick={loadDiskVersion}
               disabled={busy}
               className="rounded-md border border-amber-500/40 px-2.5 py-1 text-amber-200 transition hover:bg-amber-500/20 disabled:opacity-50"
             >
-              Discard mine, load theirs
+              {t("stacks.loadTheirs")}
             </button>
           </div>
         </div>

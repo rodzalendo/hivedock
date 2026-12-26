@@ -26,6 +26,10 @@ export function useLiveUpdates() {
 
       ws.onopen = () => {
         backoff = 1000;
+        // Anything may have happened while disconnected: re-read, don't assume.
+        void qc.invalidateQueries({ queryKey: ["operations"] });
+        void qc.invalidateQueries({ queryKey: ["stacks"] });
+        void qc.invalidateQueries({ queryKey: ["updates"] });
       };
       ws.onmessage = (ev) => {
         let msg: ServerMessage;
@@ -45,9 +49,12 @@ export function useLiveUpdates() {
           if (msg.type === "deploy:end") {
             void qc.invalidateQueries({ queryKey: ["stacks"] });
           }
+          if (msg.type !== "deploy:line") {
+            void qc.invalidateQueries({ queryKey: ["operations"] });
+          }
         } else if (msg.type === "updates:changed") {
           void qc.invalidateQueries({ queryKey: ["updates"] });
-          window.dispatchEvent(new CustomEvent("hivedock:updates"));
+          void qc.invalidateQueries({ queryKey: ["operations"] });
         }
       };
       ws.onclose = () => {

@@ -47,7 +47,8 @@ func (a *api) runStackAction(w http.ResponseWriter, r *http.Request) {
 	}
 
 	opID := newOpID()
-	go a.executeDeploy(host, be, name, string(action), "", opID, release)
+	a.beginAction(host, name, string(action), "", opID)
+	go a.executeDeploy(host, be, name, string(action), "", opID, release, nil)
 
 	writeJSON(w, http.StatusAccepted, map[string]string{
 		"id": opID, "host": host, "stack": name, "action": string(action),
@@ -91,29 +92,54 @@ func (a *api) restartService(w http.ResponseWriter, r *http.Request) {
 	}
 
 	opID := newOpID()
-	go a.executeDeploy(host, be, name, string(compose.ActionRestart), service, opID, release)
+	a.beginAction(host, name, string(compose.ActionRestart), service, opID)
+	go a.executeDeploy(host, be, name, string(compose.ActionRestart), service, opID, release, nil)
 
 	writeJSON(w, http.StatusAccepted, map[string]string{
 		"id": opID, "host": host, "stack": name, "action": string(compose.ActionRestart), "service": service,
 	})
 }
 
+// beginAction records a user-triggered compose action with the tracker.
+func (a *api) beginAction(host, name, action, service, opID string) {
+	a.ops.begin(operation{
+		ID: opID, Host: host, Stack: name, Action: action, Service: service,
+		Kind: kindAction, Phase: startPhase(action),
+	})
+}
+
 // executeDeploy runs the operation via the host's backend and broadcasts
 // start/line/end over the hub, tagged with host so the browser can attribute
-// output to the right host's stack. Runs on a manager-lifetime context.
-func (a *api) executeDeploy(host string, be hostops.Backend, name, action, service, opID string, release func()) {
+// output to the right host's stack. Runs on a manager-lifetime context. The
+// operation must already be registered with a.ops. prepare (optional) runs first;
+// if it fails, compose is never invoked.
+func (a *api) executeDeploy(host string, be hostops.Backend, name, action, service, opID string, release func(), prepare func(context.Context) error) {
 	defer release()
 
 	a.hub.Publish(events.Message{Type: "deploy:start", Payload: map[string]string{
 		"id": opID, "host": host, "stack": name, "action": action, "service": service,
 	}})
+	a.ops.update(host, name, opID, true, func(o *operation) { o.Phase = startPhase(action) })
 	a.logger.Info("deploy start", "host", host, "stack", name, "action", action, "id", opID)
 
-	err := be.RunAction(context.Background(), name, action, service, func(line string) {
-		a.hub.Publish(events.Message{Type: "deploy:line", Payload: map[string]string{
-			"id": opID, "host": host, "stack": name, "line": line,
-		}})
-	})
+	ctx := context.Background()
+	var err error
+	if prepare != nil {
+		err = prepare(ctx)
+	}
+	if err == nil {
+		err = be.RunAction(ctx, name, action, service, func(line string) {
+			if !a.ops.line(host, name, opID, line) {
+				return // a byte counter: it only moves the progress bar
+			}
+			a.hub.Publish(events.Message{Type: "deploy:line", Payload: map[string]string{
+				"id": opID, "host": host, "stack": name, "line": line,
+			}})
+		})
+	}
+	// Record the result before announcing it, so a client reacting to deploy:end
+	// always reads the final state.
+	a.ops.finish(host, name, opID, err)
 
 	end := map[string]any{"id": opID, "host": host, "stack": name, "action": action, "service": service, "ok": err == nil}
 	if err != nil {

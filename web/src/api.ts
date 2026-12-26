@@ -540,28 +540,68 @@ export async function previewUpdate(
   return (await res.json()) as UpdateRewrite;
 }
 
-// applyUpdate writes the previewed rewrite, but only if the file still matches
-// baseSha256 (optimistic lock); a 409 throws with the server's message.
-export async function applyUpdate(
-  stack: string,
-  service: string,
-  tag: string,
-  baseSha256: string,
-): Promise<UpdateRewrite> {
-  const res = await mutate(updateURL(stack, service), "POST", {
-    tag,
-    confirm: true,
-    baseSha256,
-  });
-  return (await res.json()) as UpdateRewrite;
-}
-
 // checkUpdates triggers a registry check across all managed-stack images. The
 // results arrive asynchronously (updates:changed over the WebSocket). Returns
 // the number of images queued; a 409 means a check is already running.
 export async function checkUpdates(): Promise<{ images: number }> {
   const res = await mutate("/api/updates/check", "POST");
   return (await res.json()) as { images: number };
+}
+
+// One reviewed batch entry: every change to make to one stack.
+export interface StackUpdate {
+  stack: string;
+  images: string[];
+  edits: { service: string; tag: string; sha256: string }[];
+  pull: boolean; // a moved digest: pull even though the tag is unchanged
+}
+
+// applyUpdates hands a reviewed batch to the server, which queues and runs it.
+// It is all-or-nothing: a 409 means a stack is busy and nothing was started.
+export async function applyUpdates(stacks: StackUpdate[]): Promise<void> {
+  await mutate("/api/updates/apply", "POST", { stacks });
+}
+
+export async function retryUpdate(stack: string): Promise<void> {
+  await mutate("/api/updates/retry", "POST", { stack });
+}
+
+// ---- Operations ----
+
+export type OperationPhase =
+  | "waiting"
+  | "pulling"
+  | "restarting"
+  | "ok"
+  | "error"
+  | "interrupted";
+
+export interface Operation {
+  id: string;
+  host: string;
+  stack: string;
+  action: StackAction;
+  service?: string;
+  kind: "action" | "update";
+  images?: string[];
+  phase: OperationPhase;
+  percent?: number;
+  error?: string;
+  retryable?: boolean;
+  startedAt: string;
+  endedAt?: string;
+}
+
+export const fetchOperations = () =>
+  getJSON<{ operations: Operation[]; checking: boolean }>("/api/operations");
+
+export const fetchOperationLog = (host: string, stack: string) =>
+  getJSON<{ id: string; lines: string[] }>(
+    `/api/operations/log?host=${encodeURIComponent(host)}&stack=${encodeURIComponent(stack)}`,
+  );
+
+export async function dismissOperations(): Promise<void> {
+  await mutate("/api/operations", "DELETE");
 }
 
 // ---- .env editing ----

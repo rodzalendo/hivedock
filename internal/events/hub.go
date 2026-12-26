@@ -15,6 +15,10 @@ type Message struct {
 	Payload any    `json:"payload,omitempty"`
 }
 
+// subscriberBuffer absorbs bursts of deploy output. Clients still treat the
+// stream as lossy and take final state from GET /api/operations.
+const subscriberBuffer = 256
+
 // Hub tracks subscribers and broadcasts messages to them. Safe for concurrent
 // use. Broadcasts are coalesced (debounced) so a burst of filesystem/daemon
 // events — e.g. `compose up` touching many containers — yields one client
@@ -47,7 +51,7 @@ func (h *Hub) Subscribe() (<-chan Message, func()) {
 	defer h.mu.Unlock()
 	id := h.nextID
 	h.nextID++
-	ch := make(chan Message, 8)
+	ch := make(chan Message, subscriberBuffer)
 	h.subs[id] = ch
 	return ch, func() {
 		h.mu.Lock()
