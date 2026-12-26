@@ -1,17 +1,18 @@
 import { useQuery } from "@tanstack/react-query";
-import { fetchOperations, type Operation } from "./api";
+import { fetchOperations, type Operation, type UndoPoint } from "./api";
 
 // Operations are owned by the server (GET /api/operations). The browser polls
 // while something is running, so a reload, a second device, or a dropped
 // WebSocket message can never leave the UI showing the wrong state.
 
 export const isActive = (o: Operation) =>
-  o.phase === "waiting" || o.phase === "pulling" || o.phase === "restarting";
+  ["waiting", "pulling", "restarting", "checking"].includes(o.phase);
 
 export const isFailed = (o: Operation) =>
   o.phase === "error" || o.phase === "interrupted";
 
 const NONE: Operation[] = [];
+const NO_UNDO: UndoPoint[] = [];
 
 export function useOperations() {
   const { data, dataUpdatedAt } = useQuery({
@@ -24,6 +25,7 @@ export function useOperations() {
   });
   return {
     operations: data?.operations ?? NONE,
+    undo: data?.undo ?? NO_UNDO,
     checking: data?.checking ?? false,
     loaded: !!data,
     fetchedAt: dataUpdatedAt,

@@ -24,7 +24,7 @@ export default function HostStrip() {
     : 0;
 
   return (
-    <div className="flex flex-wrap items-center gap-6 rounded-lg border border-zinc-800 bg-zinc-900/40 px-4 py-2 text-xs">
+    <div className="grid grid-cols-3 gap-3 rounded-lg border border-zinc-800 bg-zinc-900/40 px-4 py-2 text-xs md:flex md:flex-wrap md:items-center md:gap-6">
       <Meter
         label="CPU"
         pct={data.cpuPercent}
@@ -46,7 +46,7 @@ export default function HostStrip() {
         />
       )}
       {data.numCpu > 0 && (
-        <span className="text-zinc-500">
+        <span className="hidden text-zinc-500 md:inline">
           {data.numCpu} vCPU
         </span>
       )}
@@ -72,14 +72,14 @@ function Meter({
   const color =
     clamped > 85 ? "bg-red-500" : clamped > 60 ? "bg-hive-500" : "bg-zinc-500";
   return (
-    <div className="flex items-center gap-2">
+    <div className="min-w-0 space-y-1 md:flex md:items-center md:gap-2 md:space-y-0">
       <span className="text-zinc-500">{label}</span>
-      <div className="h-1.5 w-20 shrink-0 overflow-hidden rounded-full bg-zinc-800">
+      <div className="h-1.5 w-full shrink-0 md:w-20 overflow-hidden rounded-full bg-zinc-800">
         <div className={`h-full ${color}`} style={{ width: `${clamped}%` }} />
       </div>
       <span
-        className="inline-block text-left tabular-nums text-zinc-300"
-        style={{ minWidth: valueMinW }}
+        className="block truncate text-left text-[11px] tabular-nums text-zinc-300 md:min-w-[var(--value-w)] md:text-xs"
+        style={{ "--value-w": valueMinW } as React.CSSProperties}
       >
         {text}
       </span>

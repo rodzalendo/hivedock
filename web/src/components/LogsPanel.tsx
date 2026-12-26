@@ -190,7 +190,7 @@ export default function LogsPanel({
           className="fixed inset-0 z-40 bg-black/60"
           onClick={() => setExpanded(false)}
         />
-        <div className="fixed inset-3 z-50 flex flex-col rounded-xl border border-zinc-700 bg-zinc-900 shadow-2xl md:inset-6">
+        <div role="dialog" aria-modal="true" className="fixed inset-3 z-50 flex flex-col rounded-xl border border-zinc-700 bg-zinc-900 shadow-2xl md:inset-6">
           <div className="flex items-center justify-between border-b border-zinc-800 pr-3">
             <div className="min-w-0 flex-1">{controls}</div>
           </div>

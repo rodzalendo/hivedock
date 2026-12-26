@@ -69,6 +69,12 @@ export default function AppIcon({ entry, size = 40 }: { entry: HomeEntry; size?:
   );
 }
 
+// The online demo has no server to proxy icons through, so it uses their CDN.
+const iconURL = (slug: string) =>
+  import.meta.env.VITE_DEMO
+    ? `https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/${slug}.svg`
+    : `/api/icons/${encodeURIComponent(slug)}`;
+
 // iconSources returns the ordered list of icon URLs to try for an entry.
 // Empty strings are never emitted (an <img src=""> renders a broken tile).
 function iconSources(entry: HomeEntry): string[] {
@@ -79,15 +85,15 @@ function iconSources(entry: HomeEntry): string[] {
     // allows no external image origins. Otherwise it's a dashboard-icons slug.
     if (/^https?:\/\//.test(entry.icon))
       out.push(`/api/icons/remote?url=${encodeURIComponent(entry.icon)}`);
-    else out.push(`/api/icons/${encodeURIComponent(stripExt(entry.icon))}`);
+    else out.push(iconURL(stripExt(entry.icon)));
   }
   // Hivedock has no dashboard-icons entry — serve its own bundled logo.
   if (!entry.icon && (entry.iconSlug === "hivedock" || entry.stackSlug === "hivedock")) {
     out.push("/favicon.svg");
   }
-  if (entry.iconSlug) out.push(`/api/icons/${encodeURIComponent(entry.iconSlug)}`);
+  if (entry.iconSlug) out.push(iconURL(entry.iconSlug));
   if (entry.stackSlug && entry.stackSlug !== entry.iconSlug) {
-    out.push(`/api/icons/${encodeURIComponent(entry.stackSlug)}`);
+    out.push(iconURL(entry.stackSlug));
   }
   return out;
 }

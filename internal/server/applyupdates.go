@@ -40,6 +40,7 @@ func (u stackUpdate) action() string {
 type queuedUpdate struct {
 	stackUpdate
 	id      string
+	retry   bool // keep the undo point the first attempt recorded
 	release func()
 }
 
@@ -67,7 +68,7 @@ func (a *api) applyUpdates(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	a.acceptUpdates(w, body.Stacks)
+	a.acceptUpdates(w, body.Stacks, false)
 }
 
 // retryUpdate re-runs a failed or interrupted update whose compose edits
@@ -81,7 +82,7 @@ func (a *api) retryUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	o, _, ok := a.ops.get("local", body.Stack)
-	if !ok || o.Kind != kindUpdate || !o.Retryable || (o.Phase != phaseError && o.Phase != phaseInterrupted) {
+	if !ok || o.Kind != kindUpdate || !o.Retryable || o.Undo || (o.Phase != phaseError && o.Phase != phaseInterrupted) {
 		writeError(w, http.StatusConflict, "nothing to retry for this stack")
 		return
 	}
@@ -91,10 +92,10 @@ func (a *api) retryUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	a.acceptUpdates(w, []stackUpdate{{
 		Stack: o.Stack, Images: o.Images, Pull: o.Action == string(compose.ActionUpdate),
-	}})
+	}}, true)
 }
 
-func (a *api) acceptUpdates(w http.ResponseWriter, list []stackUpdate) {
+func (a *api) acceptUpdates(w http.ResponseWriter, list []stackUpdate, retry bool) {
 	queue := make([]queuedUpdate, 0, len(list))
 	for _, u := range list {
 		release, ok := a.runner.Start(lockKey("local", u.Stack))
@@ -105,7 +106,7 @@ func (a *api) acceptUpdates(w http.ResponseWriter, list []stackUpdate) {
 			writeError(w, http.StatusConflict, "an operation is already running for "+u.Stack)
 			return
 		}
-		queue = append(queue, queuedUpdate{stackUpdate: u, id: newOpID(), release: release})
+		queue = append(queue, queuedUpdate{stackUpdate: u, id: newOpID(), retry: retry, release: release})
 	}
 
 	a.ops.clearFinished(true)
@@ -124,8 +125,18 @@ func (a *api) runUpdateQueue(be hostops.Backend, queue []queuedUpdate) {
 		a.updateSlots <- struct{}{}
 		go func(q queuedUpdate) {
 			defer func() { <-a.updateSlots }()
-			a.executeDeploy("local", be, q.Stack, q.action(), "", q.id, q.release, func(ctx context.Context) error {
-				return a.applyEdits(ctx, be, q)
+			a.executeDeploy("local", be, q.Stack, q.action(), "", q.id, q.release, opHooks{
+				prepare: func(ctx context.Context) error {
+					if !q.retry {
+						// Without a saved version the update must not quietly go ahead:
+						// the page promises it can be undone.
+						if err := a.rememberVersions(ctx, be, q); err != nil {
+							return fmt.Errorf("could not save the current version, so nothing was changed: %w", err)
+						}
+					}
+					return a.applyEdits(ctx, be, q)
+				},
+				verify: func(ctx context.Context) (string, error) { return a.watchHealth(ctx, be, q.Stack) },
 			})
 		}(q)
 	}

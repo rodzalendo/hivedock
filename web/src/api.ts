@@ -566,12 +566,17 @@ export async function retryUpdate(stack: string): Promise<void> {
   await mutate("/api/updates/retry", "POST", { stack });
 }
 
+export async function undoUpdate(stack: string): Promise<void> {
+  await mutate("/api/updates/undo", "POST", { stack });
+}
+
 // ---- Operations ----
 
 export type OperationPhase =
   | "waiting"
   | "pulling"
   | "restarting"
+  | "checking"
   | "ok"
   | "error"
   | "interrupted";
@@ -587,13 +592,22 @@ export interface Operation {
   phase: OperationPhase;
   percent?: number;
   error?: string;
+  note?: string;
+  undo?: boolean; // this operation restores the previous version
   retryable?: boolean;
   startedAt: string;
   endedAt?: string;
 }
 
+// UndoPoint is the version a stack ran before its latest update.
+export interface UndoPoint {
+  stack: string;
+  at: string;
+  services: { service: string; from: string; to: string }[];
+}
+
 export const fetchOperations = () =>
-  getJSON<{ operations: Operation[]; checking: boolean }>("/api/operations");
+  getJSON<{ operations: Operation[]; checking: boolean; undo?: UndoPoint[] }>("/api/operations");
 
 export const fetchOperationLog = (host: string, stack: string) =>
   getJSON<{ id: string; lines: string[] }>(

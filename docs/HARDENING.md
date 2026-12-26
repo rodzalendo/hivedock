@@ -48,7 +48,7 @@ merge (update both together, per house rules). `docs/PRD.md` non-goals still bin
 > opt-in local git audit trail (snapshot-before + commit-after, no remotes).
 >
 > **Landed (§7 disclosure):** `THREAT_MODEL.md`, `deploy/compose.hardened.yaml`
-> (+ socket-proxy allowlist), MIT `LICENSE`, dependabot, staticcheck + advisory
+> (+ socket-proxy allowlist), MIT `LICENSE`, staticcheck + advisory
 > govulncheck in CI.
 >
 > **Landed (Phase E — ops resilience):** §6.1 per-registry credentials + sweep
@@ -380,7 +380,7 @@ subsystem being rebuilt. `/api/settings` is explicitly excluded.
   socket-proxy allowlist config for read-mostly deployments, with the honest
   caveat printed next to it that mutations require POST and the proxy therefore
   reduces surface without removing root-equivalence.
-- Repo hygiene: LICENSE file, dependabot, `govulncheck` + `staticcheck` in CI,
+- Repo hygiene: LICENSE file, `govulncheck` + `staticcheck` in CI,
   the two grep gates (§4.3, §4.6), and a README paragraph owning the Claude
   Code workflow with links to the corpora that do the disciplining.
 

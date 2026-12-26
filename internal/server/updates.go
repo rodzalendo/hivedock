@@ -246,6 +246,7 @@ func (a *api) startUpdateScheduler(ctx context.Context) {
 		tick := time.NewTicker(time.Minute)
 		defer tick.Stop()
 		for {
+			a.expireUndo(ctx)
 			if iv := a.effectiveCheckInterval(); iv > 0 && time.Since(lastRun) >= iv {
 				// Jitter the actual start across a slice of the window so sweeps
 				// don't all hit registries at the same instant (§6.1). Per-host

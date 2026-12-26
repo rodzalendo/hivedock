@@ -14,6 +14,7 @@ import (
 	"github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/api/types/events"
 	"github.com/docker/docker/api/types/filters"
+	"github.com/docker/docker/api/types/image"
 	"github.com/docker/docker/client"
 )
 
@@ -137,6 +138,7 @@ type Container struct {
 	ID         string
 	Name       string
 	Image      string
+	ImageID    string // the exact image it was created from
 	State      string // running, exited, created, paused, ...
 	Status     string // human-readable ("Up 3 hours")
 	Health     string // health-check state: healthy/unhealthy/starting ("" = no check)
@@ -306,6 +308,18 @@ func (c *Client) ImageRepoDigest(ctx context.Context, imageRef string) (string, 
 	return first, nil
 }
 
+// TagImage points target at the image named (or identified) by source.
+func (c *Client) TagImage(ctx context.Context, source, target string) error {
+	return c.cli.ImageTag(ctx, source, target)
+}
+
+// UntagImage removes one tag. The image itself goes too only when no other tag
+// or container uses it.
+func (c *Client) UntagImage(ctx context.Context, ref string) error {
+	_, err := c.cli.ImageRemove(ctx, ref, image.RemoveOptions{})
+	return err
+}
+
 // ImageSource returns the image's org.opencontainers.image.source label (the
 // upstream repo URL, used for a changelog link), or "" if absent. Best-effort:
 // requires the image to be present locally.
@@ -358,6 +372,7 @@ func (c *Client) ListContainers(ctx context.Context) ([]Container, error) {
 			ID:         ct.ID,
 			Name:       name,
 			Image:      ct.Image,
+			ImageID:    ct.ImageID,
 			State:      ct.State,
 			Status:     ct.Status,
 			Health:     parseHealth(ct.Status),

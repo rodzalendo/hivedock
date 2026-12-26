@@ -34,14 +34,21 @@ const queryClient = new QueryClient({
   },
 });
 
-ReactDOM.createRoot(document.getElementById("root")!).render(
-  <React.StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <I18nProvider>
-        <AuthGate>
-          <App />
-        </AuthGate>
-      </I18nProvider>
-    </QueryClientProvider>
-  </React.StrictMode>,
-);
+function start() {
+  ReactDOM.createRoot(document.getElementById("root")!).render(
+    <React.StrictMode>
+      <QueryClientProvider client={queryClient}>
+        <I18nProvider>
+          <AuthGate>
+            <App />
+          </AuthGate>
+        </I18nProvider>
+      </QueryClientProvider>
+    </React.StrictMode>,
+  );
+}
+
+// The online demo swaps in a fake backend before anything is fetched; a normal
+// build drops this branch entirely.
+if (import.meta.env.VITE_DEMO) void import("./demo").then(start);
+else start();

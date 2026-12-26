@@ -125,24 +125,26 @@ export default function App() {
           </div>
         </div>
 
-        <nav className="flex gap-1 overflow-x-auto px-2 pb-2 md:flex-col md:space-y-0.5 md:overflow-visible md:px-3 md:pb-0">
+        {/* Phones get a fixed tab bar at the bottom, in thumb reach. */}
+        <nav className="fixed inset-x-0 bottom-0 z-30 flex border-t border-zinc-800 bg-zinc-950 pb-[env(safe-area-inset-bottom)] md:static md:flex-col md:space-y-0.5 md:border-t-0 md:bg-transparent md:px-3 md:pb-0">
           {navItems.map(({ id, labelKey, Icon }) => (
             <button
               key={id}
               onClick={() => navigate(id)}
-              className={`flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition ${
+              aria-current={view === id ? "page" : undefined}
+              className={`relative flex min-w-0 flex-1 flex-col items-center gap-1 px-1 py-2.5 text-[11px] font-medium transition md:flex-none md:flex-row md:gap-2.5 md:whitespace-nowrap md:rounded-lg md:px-3 md:py-2 md:text-sm ${
                 view === id
-                  ? "bg-zinc-800 text-zinc-50"
+                  ? "text-hive-500 md:bg-zinc-800 md:text-zinc-50"
                   : "text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200"
               }`}
             >
-              <Icon className="h-[15px] w-[15px] shrink-0" />
-              {t(labelKey)}
+              <Icon className="h-5 w-5 shrink-0 md:h-[15px] md:w-[15px]" />
+              <span className="max-w-full truncate">{t(labelKey)}</span>
               {id === "updates" && updating && (
-                <SpinnerIcon className="h-3.5 w-3.5 text-hive-500 md:ml-auto" />
+                <SpinnerIcon className="absolute left-1/2 top-1.5 ml-3 h-3.5 w-3.5 text-hive-500 md:static md:ml-auto" />
               )}
               {id === "updates" && !updating && updateCount > 0 && (
-                <span className="rounded-full border border-hive-500/30 bg-hive-500/[0.14] px-1.5 py-0.5 font-mono text-[10.5px] font-medium leading-none text-hive-500 md:ml-auto">
+                <span className="absolute left-1/2 top-1 ml-2 rounded-full border border-hive-500/30 bg-hive-500/[0.14] px-1.5 py-0.5 font-mono text-[10.5px] font-medium leading-none text-hive-500 md:static md:ml-auto">
                   {updateCount}
                 </span>
               )}
@@ -157,7 +159,7 @@ export default function App() {
         </div>
       </aside>
 
-      <main className="min-w-0 flex-1 overflow-x-hidden px-4 py-5 sm:px-6 lg:px-8">
+      <main className="min-w-0 flex-1 overflow-x-hidden px-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-5 sm:px-6 md:pb-5 lg:px-8">
         <SystemBanner />
         <ErrorBoundary resetKey={view}>
           {view === "home" && <Dashboard />}

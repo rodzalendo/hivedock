@@ -375,6 +375,16 @@ const en: Dict = {
   "auth.signingIn": "Signing in…",
   "auth.create": "Create account",
   "auth.unreachable": "Could not reach the server.",
+
+  "op.phase.checking": "Checking it's healthy",
+  "updates.undo": "Undo",
+  "updates.undoing": "Going back to the previous version",
+  "updates.undoTitle": "Go back to the previous version of {{stack}}?",
+  "updates.undoWarning": "This restores the app, not its data. If the new version already changed its database, the old version may not start or may show errors. If that matters, restore a backup as well.",
+  "updates.undoConfirm": "Go back",
+  "updates.sectionUndo": "Recent updates you can undo",
+  "updates.undoHelp": "HiveDock keeps the previous version of each updated app for 7 days.",
+  "updates.previousBuild": "previous build",
 };
 
 const pl: Dict = {
@@ -728,6 +738,16 @@ const pl: Dict = {
   "auth.signingIn": "Logowanie…",
   "auth.create": "Utwórz konto",
   "auth.unreachable": "Brak połączenia z serwerem.",
+
+  "op.phase.checking": "Sprawdzanie działania",
+  "updates.undo": "Cofnij",
+  "updates.undoing": "Powrót do poprzedniej wersji",
+  "updates.undoTitle": "Przywrócić poprzednią wersję {{stack}}?",
+  "updates.undoWarning": "To przywraca aplikację, a nie jej dane. Jeśli nowa wersja zmieniła już bazę danych, stara może się nie uruchomić lub zgłaszać błędy. W takim przypadku przywróć też kopię zapasową.",
+  "updates.undoConfirm": "Przywróć",
+  "updates.sectionUndo": "Ostatnie aktualizacje do cofnięcia",
+  "updates.undoHelp": "HiveDock przechowuje poprzednią wersję każdej zaktualizowanej aplikacji przez 7 dni.",
+  "updates.previousBuild": "poprzednia kompilacja",
 };
 
 const de: Dict = {
@@ -1081,6 +1101,16 @@ const de: Dict = {
   "auth.signingIn": "Anmeldung…",
   "auth.create": "Konto erstellen",
   "auth.unreachable": "Server nicht erreichbar.",
+
+  "op.phase.checking": "Wird geprüft",
+  "updates.undo": "Rückgängig",
+  "updates.undoing": "Zurück zur vorherigen Version",
+  "updates.undoTitle": "{{stack}} auf die vorherige Version zurücksetzen?",
+  "updates.undoWarning": "Das stellt die App wieder her, nicht ihre Daten. Hat die neue Version die Datenbank bereits geändert, startet die alte eventuell nicht oder zeigt Fehler. Spiele dann auch ein Backup zurück.",
+  "updates.undoConfirm": "Zurücksetzen",
+  "updates.sectionUndo": "Letzte Updates, die rückgängig gemacht werden können",
+  "updates.undoHelp": "HiveDock behält die vorherige Version jeder aktualisierten App 7 Tage lang.",
+  "updates.previousBuild": "vorheriger Build",
 };
 
 const es: Dict = {
@@ -1434,6 +1464,16 @@ const es: Dict = {
   "auth.signingIn": "Iniciando sesión…",
   "auth.create": "Crear cuenta",
   "auth.unreachable": "No se pudo contactar con el servidor.",
+
+  "op.phase.checking": "Comprobando estado",
+  "updates.undo": "Deshacer",
+  "updates.undoing": "Volviendo a la versión anterior",
+  "updates.undoTitle": "¿Volver a la versión anterior de {{stack}}?",
+  "updates.undoWarning": "Esto restaura la aplicación, no sus datos. Si la nueva versión ya cambió su base de datos, la antigua puede no arrancar o dar errores. En ese caso, restaura también una copia de seguridad.",
+  "updates.undoConfirm": "Volver",
+  "updates.sectionUndo": "Actualizaciones recientes que puedes deshacer",
+  "updates.undoHelp": "HiveDock guarda la versión anterior de cada aplicación actualizada durante 7 días.",
+  "updates.previousBuild": "compilación anterior",
 };
 
 const fr: Dict = {
@@ -1787,6 +1827,16 @@ const fr: Dict = {
   "auth.signingIn": "Connexion…",
   "auth.create": "Créer le compte",
   "auth.unreachable": "Serveur injoignable.",
+
+  "op.phase.checking": "Vérification de l'état",
+  "updates.undo": "Annuler la mise à jour",
+  "updates.undoing": "Retour à la version précédente",
+  "updates.undoTitle": "Revenir à la version précédente de {{stack}} ?",
+  "updates.undoWarning": "Cela restaure l'application, pas ses données. Si la nouvelle version a déjà modifié la base de données, l'ancienne peut ne pas démarrer ou afficher des erreurs. Dans ce cas, restaurez aussi une sauvegarde.",
+  "updates.undoConfirm": "Revenir",
+  "updates.sectionUndo": "Mises à jour récentes annulables",
+  "updates.undoHelp": "HiveDock conserve la version précédente de chaque application mise à jour pendant 7 jours.",
+  "updates.previousBuild": "build précédent",
 };
 
 export const dicts: Record<Lang, Dict> = { en, pl, de, es, fr };

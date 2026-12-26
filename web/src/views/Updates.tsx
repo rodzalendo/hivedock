@@ -14,7 +14,7 @@ import { SpinnerIcon } from "../components/icons";
 import { HelpTip } from "../components/ui";
 import { useI18n, type TFunc } from "../i18n";
 import { isActive, isFailed, useOperations } from "../operations";
-import UpdateProgress, { PhaseLabel } from "../components/UpdateProgress";
+import UpdateProgress, { PhaseLabel, UndoButton } from "../components/UpdateProgress";
 
 // One planned compose rewrite awaiting the user's confirmation in the review
 // modal — the diff to show and the base hash to lock the apply to (§5.2).
@@ -54,7 +54,7 @@ export default function Updates() {
     queryFn: fetchUpdates,
   });
   // What is running comes from the server, never from this page's own memory.
-  const { operations, checking: serverChecking } = useOperations();
+  const { operations, undo, checking: serverChecking } = useOperations();
   const [startingCheck, setStartingCheck] = useState(false);
   const checking = serverChecking || startingCheck;
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -305,7 +305,7 @@ export default function Updates() {
         </div>
       </div>
 
-      <UpdateProgress ops={updateOps} />
+      <UpdateProgress ops={updateOps} undo={undo} />
 
       {isLoading && <p className="text-sm text-zinc-500">{t("common.loading")}</p>}
       {isError && (
@@ -385,6 +385,34 @@ export default function Updates() {
             ))}
           </ul>
         </div>
+      )}
+
+      {undo.length > 0 && (
+        <Section
+          title={`${t("updates.sectionUndo")} (${undo.length})`}
+          storageKey="hivedock-updates-undo-open"
+        >
+          <li className="pb-1 text-xs text-zinc-500">{t("updates.undoHelp")}</li>
+          {undo.map((u) => (
+            <li
+              key={u.stack}
+              className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border border-zinc-800 bg-zinc-900/40 px-4 py-2.5"
+            >
+              <span className="text-sm text-zinc-200">{u.stack}</span>
+              <span className="min-w-0 flex-1 break-words font-mono text-[11px] text-zinc-500">
+                {u.services
+                  .map((s) =>
+                    s.from === s.to
+                      ? `${s.service} (${t("updates.previousBuild")})`
+                      : `${s.service} ${s.to.split(":").pop()} → ${s.from.split(":").pop()}`,
+                  )
+                  .join(", ")}
+              </span>
+              <span className="text-xs text-zinc-500">{timeAgo(new Date(u.at), t)}</span>
+              <UndoButton stack={u.stack} disabled={activeStacks.has(u.stack)} />
+            </li>
+          ))}
+        </Section>
       )}
 
       {ignored.length > 0 && (
@@ -523,7 +551,7 @@ function planStacks(edits: PlannedEdit[], digests: DigestPlan[]): StackUpdate[] 
 // operationFor picks what an image row should say. Finished operations only
 // count until the image has been re-checked; after that the check result rules.
 function operationFor(e: UpdateEntry, ops: Operation[]): Operation | undefined {
-  const mine = ops.filter((o) => o.images?.includes(e.image));
+  const mine = ops.filter((o) => !o.undo && o.images?.includes(e.image));
   return (
     mine.find((o) => isActive(o) && o.phase !== "waiting") ??
     mine.find(isActive) ??
@@ -557,7 +585,7 @@ function UpdateRow({
   const { t } = useI18n();
   return (
     <li className="rounded-lg border border-zinc-800 bg-zinc-900/40">
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 pr-3">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 px-3 pb-2.5 sm:pb-0 sm:pl-0">
       {selectable && (
         <input
           type="checkbox"
@@ -565,17 +593,17 @@ function UpdateRow({
           onChange={onCheck}
           disabled={disabled}
           aria-label={t("updates.selectImage", { image: entry.image })}
-          className="ml-3 accent-accent-500"
+          className="accent-accent-500 sm:ml-3"
         />
       )}
       <button
         onClick={onToggle}
-        className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 text-left"
+        className="flex min-w-0 flex-1 basis-[80%] flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 text-left sm:basis-0"
       >
         <span className="text-zinc-500" aria-hidden>
           {open ? "▾" : "▸"}
         </span>
-        <span className="min-w-0 max-w-full shrink truncate font-mono text-sm text-zinc-200">
+        <span className="min-w-0 max-w-[calc(100%-2rem)] shrink break-all font-mono text-sm text-zinc-200 sm:max-w-full sm:truncate">
           {entry.image}
         </span>
         <span
@@ -607,6 +635,8 @@ function UpdateRow({
         )}
         {!entry.hasUpdate && <StatusChip entry={entry} />}
       </button>
+        {/* On phones the buttons take their own line, at the right. */}
+        <span className="ml-3 flex-1 sm:hidden" />
         {op && <PhaseLabel op={op} />}
         {onApply && !(op && (isActive(op) || op.phase === "ok")) && (
           <button
@@ -747,6 +777,8 @@ function ReviewModal({
       onClick={onCancel}
     >
       <div
+        role="dialog"
+        aria-modal="true"
         className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-zinc-700 bg-zinc-900 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >

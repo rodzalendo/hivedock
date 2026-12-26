@@ -20,6 +20,8 @@ export default defineConfig({
   build: {
     outDir: "dist",
     emptyOutDir: true,
+    // Never inline assets as data: URIs: the CSP only allows fonts from 'self'.
+    assetsInlineLimit: 0,
   },
   test: {
     environment: "jsdom",

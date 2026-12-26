@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -48,7 +49,7 @@ func (a *api) runStackAction(w http.ResponseWriter, r *http.Request) {
 
 	opID := newOpID()
 	a.beginAction(host, name, string(action), "", opID)
-	go a.executeDeploy(host, be, name, string(action), "", opID, release, nil)
+	go a.executeDeploy(host, be, name, string(action), "", opID, release, opHooks{})
 
 	writeJSON(w, http.StatusAccepted, map[string]string{
 		"id": opID, "host": host, "stack": name, "action": string(action),
@@ -93,7 +94,7 @@ func (a *api) restartService(w http.ResponseWriter, r *http.Request) {
 
 	opID := newOpID()
 	a.beginAction(host, name, string(compose.ActionRestart), service, opID)
-	go a.executeDeploy(host, be, name, string(compose.ActionRestart), service, opID, release, nil)
+	go a.executeDeploy(host, be, name, string(compose.ActionRestart), service, opID, release, opHooks{})
 
 	writeJSON(w, http.StatusAccepted, map[string]string{
 		"id": opID, "host": host, "stack": name, "action": string(compose.ActionRestart), "service": service,
@@ -108,12 +109,18 @@ func (a *api) beginAction(host, name, action, service, opID string) {
 	})
 }
 
+// opHooks add steps around the compose run. If prepare fails compose is never
+// invoked; verify runs after success and decides whether it really worked.
+type opHooks struct {
+	prepare func(context.Context) error
+	verify  func(context.Context) (note string, err error)
+}
+
 // executeDeploy runs the operation via the host's backend and broadcasts
 // start/line/end over the hub, tagged with host so the browser can attribute
 // output to the right host's stack. Runs on a manager-lifetime context. The
-// operation must already be registered with a.ops. prepare (optional) runs first;
-// if it fails, compose is never invoked.
-func (a *api) executeDeploy(host string, be hostops.Backend, name, action, service, opID string, release func(), prepare func(context.Context) error) {
+// operation must already be registered with a.ops.
+func (a *api) executeDeploy(host string, be hostops.Backend, name, action, service, opID string, release func(), hooks opHooks) {
 	defer release()
 
 	a.hub.Publish(events.Message{Type: "deploy:start", Payload: map[string]string{
@@ -124,8 +131,10 @@ func (a *api) executeDeploy(host string, be hostops.Backend, name, action, servi
 
 	ctx := context.Background()
 	var err error
-	if prepare != nil {
-		err = prepare(ctx)
+	if hooks.prepare != nil {
+		if err = hooks.prepare(ctx); err != nil {
+			err = checkError{err}
+		}
 	}
 	if err == nil {
 		err = be.RunAction(ctx, name, action, service, func(line string) {
@@ -137,9 +146,16 @@ func (a *api) executeDeploy(host string, be hostops.Backend, name, action, servi
 			}})
 		})
 	}
+	note := ""
+	if err == nil && hooks.verify != nil {
+		a.ops.update(host, name, opID, false, func(o *operation) { o.Phase, o.Percent = phaseChecking, nil })
+		if note, err = hooks.verify(ctx); err != nil {
+			err = checkError{err}
+		}
+	}
 	// Record the result before announcing it, so a client reacting to deploy:end
 	// always reads the final state.
-	a.ops.finish(host, name, opID, err)
+	a.ops.finish(host, name, opID, note, err)
 
 	end := map[string]any{"id": opID, "host": host, "stack": name, "action": action, "service": service, "ok": err == nil}
 	if err != nil {
@@ -159,7 +175,9 @@ func (a *api) executeDeploy(host string, be hostops.Backend, name, action, servi
 	// asks for a re-check (or its request lost the race with a scheduled sweep).
 	// Local host only: the update cache is keyed by image across the manager's own
 	// stacks, and the checker inspects the manager's daemon for local digests.
-	if err == nil && host == "local" && movesImages(action) {
+	var own checkError
+	composeRan := err == nil || errors.As(err, &own)
+	if composeRan && host == "local" && movesImages(action) {
 		go a.recheckStackImages(name)
 	}
 }

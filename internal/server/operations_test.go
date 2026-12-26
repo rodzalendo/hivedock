@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rogalinski/hivedock/internal/docker"
 	"github.com/rogalinski/hivedock/internal/hostops"
 	"github.com/rogalinski/hivedock/internal/store"
 )
@@ -87,7 +88,7 @@ func TestRestartMarksRunningOperationsInterrupted(t *testing.T) {
 	tr := newOpTracker(db, quietLogger())
 	tr.begin(operation{ID: "1", Host: "local", Stack: "busy", Kind: kindUpdate, Phase: phasePulling})
 	tr.begin(operation{ID: "2", Host: "local", Stack: "done", Kind: kindUpdate, Phase: phasePulling})
-	tr.finish("local", "done", "2", nil)
+	tr.finish("local", "done", "2", "", nil)
 
 	after := newOpTracker(db, quietLogger())
 	if o, _, _ := after.get("local", "busy"); o.Phase != phaseInterrupted {
@@ -134,6 +135,59 @@ func eventually(t *testing.T, what string, ok func() bool) {
 	t.Fatalf("timed out waiting for: %s", what)
 }
 
+// fakeDocker is a tiny image store plus whatever containers the test sets.
+type fakeDocker struct {
+	mu         sync.Mutex
+	containers []docker.Container
+	tags       map[string]string // ref -> image ID
+}
+
+func (d *fakeDocker) ListContainers(context.Context) ([]docker.Container, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return append([]docker.Container(nil), d.containers...), nil
+}
+
+func (d *fakeDocker) TagImage(_ context.Context, src, dst string) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if id, ok := d.tags[src]; ok {
+		src = id
+	} else if !strings.HasPrefix(src, "sha256:") {
+		return errors.New("no such image")
+	}
+	d.tags[dst] = src
+	return nil
+}
+
+func (d *fakeDocker) UntagImage(_ context.Context, ref string) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	delete(d.tags, ref)
+	return nil
+}
+
+func (d *fakeDocker) set(cs ...docker.Container) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.containers = cs
+}
+
+// updateServer is a server with fast health checks and a fake Docker.
+func updateServer(t *testing.T, stacks ...string) (*api, *fakeDocker) {
+	t.Helper()
+	p, s, o := healthPoll, healthStable, healthTimeout
+	healthPoll, healthStable, healthTimeout = time.Millisecond, 5*time.Millisecond, 60*time.Millisecond
+	a := authTestServer(t)
+	t.Cleanup(func() { healthPoll, healthStable, healthTimeout = p, s, o })
+	d := &fakeDocker{tags: map[string]string{}}
+	a.images = d
+	for _, n := range stacks {
+		writeStack(t, a.cfg.StacksDir, n, twoServices)
+	}
+	return a, d
+}
+
 func queueFor(t *testing.T, a *api, u stackUpdate) queuedUpdate {
 	t.Helper()
 	release, ok := a.runner.Start(lockKey("local", u.Stack))
@@ -153,7 +207,7 @@ func phaseOf(a *api, stack string) string {
 // One stack finishing must not change what is reported for the others, and the
 // third stack waits for a free slot.
 func TestUpdateQueueTracksEachStackSeparately(t *testing.T) {
-	a := authTestServer(t)
+	a, _ := updateServer(t, "one", "two", "three")
 	f := &fakeBackend{Backend: a.local, gate: map[string]chan error{}}
 	var q []queuedUpdate
 	for _, n := range []string{"one", "two", "three"} {
@@ -184,8 +238,7 @@ func TestUpdateQueueTracksEachStackSeparately(t *testing.T) {
 const twoServices = "services:\n  web:\n    image: nginx:1.0 # keep\n  worker:\n    image: nginx:1.0\n"
 
 func TestUpdateAppliesSeveralEditsToOneFile(t *testing.T) {
-	a := authTestServer(t)
-	writeStack(t, a.cfg.StacksDir, "app", twoServices)
+	a, _ := updateServer(t, "app")
 	f := &fakeBackend{Backend: a.local, gate: map[string]chan error{"app": make(chan error, 1)}}
 	f.gate["app"] <- nil
 	sha := sha256hex([]byte(twoServices))
@@ -201,8 +254,7 @@ func TestUpdateAppliesSeveralEditsToOneFile(t *testing.T) {
 }
 
 func TestStaleReviewNeverDeploys(t *testing.T) {
-	a := authTestServer(t)
-	writeStack(t, a.cfg.StacksDir, "app", twoServices)
+	a, _ := updateServer(t, "app")
 	f := &fakeBackend{Backend: a.local}
 	q := queueFor(t, a, stackUpdate{Stack: "app", Edits: []updateEdit{{Service: "web", Tag: "1.1", Sha256: "stale"}}})
 	a.runUpdateQueue(f, []queuedUpdate{q})

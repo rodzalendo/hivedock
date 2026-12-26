@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"regexp"
@@ -22,6 +23,7 @@ const (
 	phaseWaiting     = "waiting"
 	phasePulling     = "pulling"
 	phaseRestarting  = "restarting"
+	phaseChecking    = "checking" // containers are up; watching that they stay up
 	phaseOK          = "ok"
 	phaseError       = "error"
 	phaseInterrupted = "interrupted" // HiveDock stopped before the operation finished
@@ -51,6 +53,8 @@ type operation struct {
 	Phase     string   `json:"phase"`
 	Percent   *int     `json:"percent,omitempty"` // download progress; nil when unknown
 	Error     string   `json:"error,omitempty"`
+	Note      string   `json:"note,omitempty"`      // finished, but worth a mention
+	Undo      bool     `json:"undo,omitempty"`      // this operation restores the previous version
 	Retryable bool     `json:"retryable,omitempty"` // the compose edits landed, so re-running the action is enough
 	StartedAt string   `json:"startedAt"`
 	EndedAt   string   `json:"endedAt,omitempty"`
@@ -147,16 +151,24 @@ func (t *opTracker) line(host, stack, id, line string) (keep bool) {
 	return keep
 }
 
-func (t *opTracker) finish(host, stack, id string, err error) {
+// checkError is a problem HiveDock itself found; its own text is the message.
+type checkError struct{ error }
+
+func (t *opTracker) finish(host, stack, id, note string, err error) {
 	t.update(host, stack, id, true, func(o *operation) {
 		o.EndedAt = nowRFC3339()
 		o.Percent = nil
 		if err == nil {
 			o.Phase = phaseOK
+			o.Note = note
 			return
 		}
 		o.Phase = phaseError
 		o.Error = failureMessage(o.lines, err)
+		var own checkError
+		if errors.As(err, &own) {
+			o.Error = own.Error()
+		}
 	})
 }
 
@@ -342,12 +354,13 @@ func startPhase(action string) string {
 type operationsResponse struct {
 	Operations []operation `json:"operations"`
 	Checking   bool        `json:"checking"` // a registry check is running
+	Undo       []undoPoint `json:"undo"`     // updates that can still be undone
 }
 
 // listOperations is the browser's source of truth for what is running. It is
 // polled while anything is active, and works the same after a page reload.
 func (a *api) listOperations(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, operationsResponse{Operations: a.ops.list(), Checking: a.checking.Load()})
+	writeJSON(w, http.StatusOK, operationsResponse{Operations: a.ops.list(), Checking: a.checking.Load(), Undo: a.listUndo()})
 }
 
 // operationLog returns the transcript of a stack's latest operation, so the

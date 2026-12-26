@@ -4,6 +4,7 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
+	"mime"
 	"net/http"
 	"path"
 	"strings"
@@ -53,6 +54,11 @@ func serveFile(w http.ResponseWriter, r *http.Request, dist fs.FS, name string) 
 	}
 	http.ServeContent(w, r, name, stat.ModTime(), seeker)
 	return true
+}
+
+func init() {
+	// Not in Go's built-in table, and the runtime image has no /etc/mime.types.
+	_ = mime.AddExtensionType(".webmanifest", "application/manifest+json")
 }
 
 func contentType(name string) string {

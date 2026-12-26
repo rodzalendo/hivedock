@@ -81,3 +81,41 @@ test("Check now posts to the check endpoint", async () => {
     ).toBe(true),
   );
 });
+
+test("a broken update names the reason and can be undone after confirming", async () => {
+  const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url.includes("/api/updates/undo")) {
+      expect(init?.method).toBe("POST");
+      expect(JSON.parse(String(init?.body))).toMatchObject({ stack: "cache" });
+      return jsonResponse({}, 202);
+    }
+    if (url.includes("/api/operations")) {
+      return jsonResponse({
+        checking: false,
+        operations: [
+          {
+            id: "1", host: "local", stack: "cache", action: "up", kind: "update",
+            phase: "error", error: "redis is running but its health check is failing",
+            images: ["redis:7.2.4"], startedAt: new Date().toISOString(), retryable: true,
+          },
+        ],
+        undo: [
+          { stack: "cache", at: new Date().toISOString(), services: [{ service: "redis", from: "redis:7.2.4", to: "redis:8.0.0" }] },
+        ],
+      });
+    }
+    return jsonResponse([]);
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  const undoCalls = () => fetchMock.mock.calls.filter(([u]) => String(u).includes("/api/updates/undo")).length;
+
+  renderUpdates();
+  expect(await screen.findByText(/health check is failing/)).toBeInTheDocument();
+  fireEvent.click(screen.getAllByRole("button", { name: /undo/i })[0]);
+  const dialog = await screen.findByRole("alertdialog");
+  expect(undoCalls()).toBe(0); // nothing happens before the warning is accepted
+  const buttons = dialog.querySelectorAll("button");
+  fireEvent.click(buttons[buttons.length - 1]);
+  await waitFor(() => expect(undoCalls()).toBe(1));
+});

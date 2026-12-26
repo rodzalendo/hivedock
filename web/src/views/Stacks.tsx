@@ -111,7 +111,8 @@ export default function Stacks() {
     <div className="space-y-5">
       <HostStrip />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,22rem)_1fr]">
-      <div>
+      {/* Phones show either the list or the open stack, never one far below the other. */}
+      <div className={selectedStack ? "hidden lg:block" : undefined}>
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-sm font-medium uppercase tracking-wide text-zinc-400">
             {t("nav.stacks")}
@@ -207,7 +208,16 @@ export default function Stacks() {
         )}
       </div>
 
-      <div>
+      <div className={selectedStack ? "min-w-0" : "hidden lg:block"}>
+        {selectedStack && (
+          <button
+            onClick={() => setSelected(null)}
+            className="mb-3 flex items-center gap-1.5 text-sm text-zinc-400 hover:text-zinc-200 lg:hidden"
+          >
+            <span aria-hidden>←</span>
+            {t("stacks.back")}
+          </button>
+        )}
         {selectedStack ? (
           <StackDetail
             key={selectedStack.name}

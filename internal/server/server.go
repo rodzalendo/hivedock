@@ -84,6 +84,9 @@ func newServer(ctx context.Context, cfg config.Config, logger *slog.Logger, db *
 
 		updateSlots: make(chan struct{}, maxParallelUpdates),
 	}
+	if dockerClient != nil {
+		api.images = dockerClient
+	}
 	// The local host's stack-management backend: the portable hostops core over
 	// this manager's STACKS_DIR + docker socket + git auto-commit. Remote hosts get
 	// a remoteBackend over the agent RPC; both satisfy hostops.Backend so the stack
@@ -174,6 +177,7 @@ func newServer(ctx context.Context, cfg config.Config, logger *slog.Logger, db *
 			r.Put("/updates/ignore", api.setIgnore)
 			r.Post("/updates/apply", api.applyUpdates)
 			r.Post("/updates/retry", api.retryUpdate)
+			r.Post("/updates/undo", api.undoUpdate)
 			r.Get("/operations", api.listOperations)
 			r.Get("/operations/log", api.operationLog)
 			r.Delete("/operations", api.dismissOperations)
@@ -215,6 +219,8 @@ type api struct {
 	local   *hostops.LocalBackend // the local host's stack-management backend (docs/MULTIHOST.md)
 
 	ops         *opTracker    // latest compose operation per stack
+	images      imageOps      // image tagging + container state for safe updates; nil without a daemon
+	undoMu      sync.Mutex    // guards read-modify-write of the saved undo points
 	updateSlots chan struct{} // bounds parallel stack updates
 
 	checking     atomic.Bool // guards against concurrent update-check runs

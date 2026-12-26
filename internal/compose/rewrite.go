@@ -54,7 +54,7 @@ func SetImageTag(content []byte, service, newTag string) ([]byte, error) {
 		return nil, ErrDigestPinned
 	}
 
-	newRef := replaceTag(old, newTag)
+	newRef := ReplaceTag(old, newTag)
 	if newRef == old {
 		return content, nil
 	}
@@ -166,9 +166,20 @@ func mapValue(node *yaml.Node, key string) *yaml.Node {
 	return nil
 }
 
-// replaceTag swaps the tag portion of an image reference (or appends one if the
+// TagOf returns the tag of an image reference, if it has one.
+func TagOf(image string) (string, bool) {
+	if strings.Contains(image, "@") {
+		return "", false
+	}
+	if i := strings.LastIndex(image, ":"); i >= 0 && !strings.Contains(image[i+1:], "/") {
+		return image[i+1:], true
+	}
+	return "", false
+}
+
+// ReplaceTag swaps the tag portion of an image reference (or appends one if the
 // reference is untagged). Digest refs are handled by the caller (rejected).
-func replaceTag(image, newTag string) string {
+func ReplaceTag(image, newTag string) string {
 	if i := strings.LastIndex(image, ":"); i >= 0 && !strings.Contains(image[i+1:], "/") {
 		return image[:i+1] + newTag
 	}

@@ -71,7 +71,7 @@ export default function OperationWatcher() {
 
   return (
     <div
-      className="pointer-events-none fixed inset-x-4 bottom-4 z-50 flex flex-col items-end gap-2"
+      className="pointer-events-none fixed inset-x-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-50 flex flex-col items-end gap-2 md:bottom-4"
       role="status"
     >
       {toasts.map((x) => (

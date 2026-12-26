@@ -5,6 +5,7 @@ import {
   type Operation,
   type StackAction,
 } from "./api";
+import { isActive } from "./operations";
 
 // deployStore buffers the output of in-flight compose operations *outside* the
 // React tree.
@@ -154,8 +155,7 @@ export function syncOperations(ops: Operation[], fetchedAt: number) {
   for (const op of ops) {
     const key = keyOf(op.host, op.stack);
     const st = states.get(key) ?? IDLE;
-    const active =
-      op.phase === "waiting" || op.phase === "pulling" || op.phase === "restarting";
+    const active = isActive(op);
     const phase: DeployPhase = active ? "running" : op.phase === "ok" ? "ok" : "error";
     const same = st.opId === op.id;
     if (same && (st.phase === phase || active)) continue;

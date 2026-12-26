@@ -94,6 +94,8 @@ export default function ContainerTerminal({
       onClick={onClose}
     >
       <div
+        role="dialog"
+        aria-modal="true"
         className="flex h-[70vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-zinc-700 bg-zinc-950 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
