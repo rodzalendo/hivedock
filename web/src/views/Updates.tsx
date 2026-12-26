@@ -80,6 +80,8 @@ export default function Updates() {
     }
     return max ? new Date(max) : null;
   }, [entries]);
+  // "Up to date" may only be claimed for images that were really checked.
+  const uncheckedCount = entries.filter((e) => e.kind === "unchecked" || e.kind === "error").length;
   const { available, ignored, current, other } = useMemo(() => {
     const available: UpdateEntry[] = [];
     const ignored: UpdateEntry[] = [];
@@ -250,7 +252,9 @@ export default function Updates() {
                 ? "text-red-400"
                 : available.length > 0
                   ? "text-hive-500"
-                  : "text-green-400"
+                  : uncheckedCount > 0
+                    ? "text-zinc-400"
+                    : "text-green-400"
             }`}
           >
             <span
@@ -259,7 +263,9 @@ export default function Updates() {
                   ? "bg-red-500"
                   : available.length > 0
                     ? "bg-hive-500"
-                    : "bg-green-500"
+                    : uncheckedCount > 0
+                      ? "bg-zinc-500"
+                      : "bg-green-500"
               }`}
               aria-hidden
             />
@@ -269,7 +275,9 @@ export default function Updates() {
               ? available.length === 1
                 ? t("updates.oneAvailable")
                 : t("updates.manyAvailable", { n: available.length })
-              : t("updates.allUpToDate")}
+              : uncheckedCount > 0
+                ? t("updates.someUnchecked", { n: uncheckedCount })
+                : t("updates.allUpToDate")}
           </p>
         </div>
         <div className="flex items-center gap-3">

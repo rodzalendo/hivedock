@@ -81,7 +81,7 @@ sidebar via a detached helper, no SSH required.
 
 Adding any of these must displace something, not just accrete:
 
-- **Multi-host / clustering / Kubernetes.** Single host only.
+- **Clustering / Kubernetes.** (Managing several hosts is in scope: `MULTIHOST.md`.)
 - **Automatic updates** (Watchtower-style unattended). Hivedock checks and
   offers; the human decides. (Safe batching is a *post-v1* research item.)
 - **Homepage service widgets** (per-service API integrations, weather, etc.).

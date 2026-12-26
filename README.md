@@ -4,83 +4,67 @@
 
 <h1 align="center">HiveDock</h1>
 
-<p align="center"><b>Manage your Docker Compose stacks, get an app dashboard that builds itself, and check for image updates. One small container for one home server.</b></p>
+<p align="center"><b>A dashboard that builds itself, and updates you can trust.</b></p>
 
 <p align="center">
-  <code>docker compose up -d</code>, point it at your stacks folder, done.
+  Manage your Docker Compose stacks, open your apps, and update them with a way back.<br/>
+  One container. Your compose files stay plain files on your disk.
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/home1.png" alt="HiveDock home dashboard" width="920" />
+  <a href="https://rodzalendo.github.io/hivedock/"><b>Try the demo</b></a> ·
+  <a href="#install"><b>Install</b></a> ·
+  <a href="docs/COMING-FROM-DOCKGE.md"><b>Coming from Dockge?</b></a>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/update-undo.gif" alt="Updating five stacks with live progress. One release is broken, HiveDock says why, and one click brings the old version back." width="900" />
 </p>
 
 ---
 
-## What it's for
+## Updates you can trust
 
-If you run Compose on one box, you probably juggle three tools: one to manage stacks, one for a start page, and one to check for updates. HiveDock rolls all three into one container, and because it reads your compose files and talks to Docker directly, the three parts actually know about each other.
+- **You decide.** HiveDock finds new versions and shows the exact line it will change. Nothing updates until you click.
+- **You see what's happening.** Every stack shows waiting, pulling with a percentage, restarting, then checking. Refresh the page or open it on your phone and it's still right.
+- **It checks the app came back.** An update only counts as done once the containers stay up and their health checks pass. If not, you get the reason, the log, and a Retry button.
+- **You can undo it.** HiveDock keeps the exact old image for 7 days, and one click puts it back, even for `:latest`.
 
-The nice part is what you get for free:
+Undo restores the app, not its data. If a new version already changed its database, the old one may not start, so keep backups of what matters.
 
-- The dashboard builds itself from what's running, so it can't go stale.
-- Update checks know your current version, so an old leftover tag can't pose as an upgrade.
-- Your compose files stay the source of truth. HiveDock shows them, it never copies them into a database. Delete the container and every stack keeps running.
+It works with Docker Hub, GHCR, LinuxServer, Quay, and other v2 registries, including private ones. It stays on your version track (`16-alpine` never becomes `17-bookworm`), and changes only the `image:` line, so your comments and formatting survive.
 
-You keep your SSH-and-YAML workflow. You just get a UI that respects it.
+## A dashboard that builds itself
 
-## Stacks
+![Home](docs/screenshots/home1.png)
 
-![Managing a stack](docs/screenshots/stacks1.png)
+Your apps appear with icons and links, read from your compose files and running containers. No dashboard config to write. Rename, group, reorder, or hide cards in the browser. Apps behind a VPN container such as gluetun get their links worked out too, and existing `homepage.*` labels are understood.
 
-Every stack and container in one list. Edit compose and `.env` in the browser (validated before it saves), then deploy, pull, restart, or stop with the output streaming live. Restart a single service without touching the rest, tail per-service logs, and open an interactive shell right inside any container. Start a stack from a blank template or paste a `docker run` command and HiveDock converts it to compose for you. If a running container drifts from its file you get a badge that explains why, failing health checks are flagged so a container that's running but unhealthy stands out, and containers you didn't create show up too, read-only, so nothing on screen is a lie.
+## Your stacks, your files
 
-## Dashboard
+![A stack](docs/screenshots/stacks1.png)
 
-Your apps appear on their own, with the right icons and clickable links, all pulled from your compose files and containers. There's no dashboard YAML to write. Apps behind a VPN sidecar (like qBittorrent behind gluetun) get their link figured out automatically, and a header strip counts what's active, inactive, and exited. Rename cards, swap icons, group things, hide the plumbing, drag stuff around, and it all saves on the server. Old `homepage.*` labels are read as-is, so switching over costs you nothing.
+- Edit compose and `.env` with validation, then **Save & Deploy** and watch the output live.
+- Start, stop, restart, read logs, or open a shell in a container.
+- Paste a `docker run` command and get a compose file.
+- See when a running container no longer matches its file.
+- Containers HiveDock didn't create are listed too, read-only.
 
-## Updates
+Nothing is copied into a database. Remove HiveDock and every stack keeps running.
 
-![The Updates page](docs/screenshots/updates1.png)
+## On your phone
 
-HiveDock checks Docker Hub, GHCR, LinuxServer, Quay, and any other v2 registry, with logins and custom TLS for the private ones. It only suggests versions on your track and cross-checks build dates, so a stale tag never looks like a new release. When there's an update you apply it right from the app: it rewrites just the `image:` line in your compose file (comments and formatting intact) and redeploys, one image or all at once. Nothing updates on its own unless you click. Pin anything you want to stay on.
+<p align="center"><img src="docs/screenshots/phone.png" alt="Home, a stack, and updates on a phone" width="760" /></p>
 
-## Themes
+Add it to your home screen from the browser menu. Over plain `http://` Android may only create a shortcut; behind HTTPS it installs like an app.
 
-![The six themes](docs/screenshots/themes.png)
+## More than one machine
 
-Six looks to pick from in Settings: Hive Dark, Modern Glossy, Minimalist Paper, Fallout, Cyberpunk, and Nord. They re-skin the whole app, not just the sidebar. The UI also speaks English, Polish, German, Spanish, and French. Here's Stacks in Fallout and Updates in Cyberpunk:
-
-<p align="center">
-  <img src="docs/screenshots/stacks2.png" alt="Stacks in the Fallout theme" width="49%" />
-  <img src="docs/screenshots/updates2.png" alt="Updates in the Cyberpunk theme" width="49%" />
-</p>
-
-## It updates itself too
-
-![The Settings page](docs/screenshots/settings1.png)
-
-HiveDock watches for its own new release and updates with one click from the sidebar. Releases are cosign-signed, and it verifies the signature and pins the exact image before it touches anything. You also get a read-only API token for monitoring tools, one-click cleanup of old image layers, and an automatic switch to read-only mode if your stacks folder isn't mounted the way Compose needs.
-
-## Many hosts, one HiveDock
-
-Run Compose on more than one box? Manage them all from a single HiveDock. On each extra host you run a lightweight `hivedock agent` (the same image, a different command) that **dials out** to your main instance over one WebSocket — so the remote host needs no inbound port, no exposed Docker socket, and works fine behind NAT or a firewall. The Docker socket never touches the network; only HiveDock's own small RPC does.
-
-Add a host in **Settings → Hosts** (it mints a token and hands you the exact `docker run` command), then a host switcher appears on the Stacks page. Everything you do locally you can do on a remote host — deploy with live output, edit compose and `.env`, stream logs, restart, create or delete, apply image updates, and open a shell in a container — with the same guardrails (path confinement, optimistic locks, read-only safety) enforced on the host that owns the files. See [docs/MULTIHOST.md](docs/MULTIHOST.md).
-
-## HiveDock vs. the usual trio
-
-| | Dockge / Portainer | Homepage / Heimdall | Watchtower / WUD | HiveDock |
-|---|:--:|:--:|:--:|:--:|
-| Manage compose stacks | ✅ | | | ✅ |
-| App dashboard, no config | | ✅ (you write YAML) | | ✅ (builds itself) |
-| Check for image updates | | | ✅ | ✅ |
-| Apply updates from the app, when you decide | | | auto only | ✅ |
-| Update itself from the app | | | | ✅ |
-| Scope | one host | any | any | one host, or many via an agent |
+Run a small `hivedock agent` on each extra machine and manage its stacks from the same place. The agent connects out to HiveDock, so it needs no open port and never exposes its Docker socket. For now the dashboard, update checks, and Undo cover the main machine only. [How it works](docs/MULTIHOST.md).
 
 ## Install
 
-Make a `compose.yaml` and run `docker compose up -d`:
+Save this as `compose.yaml`:
 
 ```yaml
 services:
@@ -91,60 +75,83 @@ services:
     ports:
       - "5001:5001"
     environment:
-      # STACKS_DIR must be the SAME path inside and outside the container.
-      # Mount it 1:1 (see volumes below).
       - STACKS_DIR=/opt/stacks
       - DATA_DIR=/app/data
-      - PUBLIC_HOST=192.168.1.50:5001   # how you reach the box, keeps links stable
+      - PUBLIC_HOST=192.168.1.50:5001   # the address you open HiveDock at
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ./data:/app/data
-      - /opt/stacks:/opt/stacks
+      - /opt/stacks:/opt/stacks         # must be the same path on both sides
 ```
 
-Open `http://<your-host>:5001`, create the admin account on the first screen, and your stacks show up right away. After that you update HiveDock itself from the sidebar.
+1. Start it: `docker compose up -d`
+2. Get your one-time setup token: `docker logs hivedock 2>&1 | grep setup_token`
+3. Open `http://<your-server>:5001`, paste the token, and create your account.
 
-> Tags: `:latest` is the newest stable release, `:X.Y.Z` pins one (`:X.Y` tracks a minor line). Point your own compose at `:latest` so one-click self-update stays clean.
+Your stacks are already there. Each one is a folder with a compose file, like `/opt/stacks/jellyfin/compose.yaml`.
 
-## Configuration
+HiveDock updates itself from the sidebar. `:latest` is the newest release, `:X.Y.Z` pins one.
 
-Set with environment variables:
+## How it compares
 
-| Variable | Default | What it does |
-|---|---|---|
-| `PORT` | `5001` | Port to listen on. |
-| `STACKS_DIR` | `/opt/stacks` | Folder scanned for `<stack>/compose.yaml`. Must be the same path inside and outside the container. |
-| `DATA_DIR` | `/app/data` | SQLite and app state. |
-| `PUBLIC_HOST` | request host | Host used for dashboard links, e.g. `192.168.1.50:5001`. |
-| `CHECK_INTERVAL` | `30m` | How often to check for updates. `off` disables it. |
-| `AUTH_TRUSTED_HEADER` | unset | SSO header with the logged-in user (needs the CIDRs below). |
-| `AUTH_TRUSTED_PROXY_CIDRS` | unset | Networks your auth proxy sits in. |
-| `ADMIN_USER` / `ADMIN_PASSWORD_FILE` | unset | Create the first admin without the setup screen. |
-| `AGENT_TOKEN` | unset | Enables multi-host: the shared token remote `hivedock agent`s use to enroll. You can also mint one in Settings → Hosts instead. See [docs/MULTIHOST.md](docs/MULTIHOST.md). |
-| `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, or `error`. |
+Checked against each project's public docs in December 2026. "Not documented" means I couldn't find it, not that it's impossible. Corrections are welcome.
 
-A single admin account is made on first run, gated by a one-time token printed to the log (grab it with `docker logs hivedock`). Sessions are an HttpOnly cookie, every change is CSRF-protected, and logins are rate-limited. Want SSO with no second login? Put HiveDock behind a forward-auth proxy (Authelia, authentik, Caddy) and set `AUTH_TRUSTED_HEADER` plus `AUTH_TRUSTED_PROXY_CIDRS`. Behind any reverse proxy, forward `X-Forwarded-Proto` (for a `Secure` cookie) and pass WebSocket upgrade headers to `/api/ws`.
+| | HiveDock | Dockge | Arcane | Dockhand | Portainer CE |
+|---|---|---|---|---|---|
+| Compose files stay plain files | Yes | Yes | Yes | Yes | In its own data folder |
+| More than one machine | Yes, with an agent | Yes, since 1.4 | Yes, with an agent | Yes | Yes |
+| Finds new versions and applies them | Yes | Pulls on request | Yes | Yes | Business Edition |
+| One-click undo of an update | Yes | Not documented | Not documented | Not documented | Not documented |
+| App start page with links | Yes, automatic | Not documented | Not documented | Not documented | Not documented |
+| Licence | MIT | MIT | BSD-3-Clause | BSL 1.1 | zlib |
 
-### Labels (optional)
+HiveDock is the smaller tool. If you want image vulnerability scanning, look at Arcane or Dockhand. If you want teams and roles, look at Portainer.
 
-You don't need labels, but you can override any card from the compose file (or right in the UI):
+## Themes and languages
 
-```yaml
-services:
-  app:
-    image: ghcr.io/example/app:1.2.3
-    labels:
-      hivedock.name: My App
-      hivedock.group: Media
-      hivedock.icon: jellyfin        # dashboard-icons slug or a full image URL
-      hivedock.url: https://app.lan  # for host/shared-network apps
-      hivedock.hidden: "true"
-```
+![The six themes](docs/screenshots/themes.png)
+
+Six themes. English, Polish, German, Spanish, and French.
 
 ## Security
 
-HiveDock holds the Docker socket, which is root-equivalent, so keep it on your LAN or behind a proxy that does its own auth. It doesn't phone home: no analytics, no telemetry. The only outbound calls are the version check to ghcr, the registries your stacks use, and icon lookups (cached after the first hit). Self-updates are signature-verified and digest-pinned, compose edits are byte-exact or they abort, and every file operation stays inside your stacks folder. See [THREAT_MODEL.md](THREAT_MODEL.md) and [SECURITY.md](SECURITY.md) for the details, and [`deploy/compose.hardened.yaml`](deploy/compose.hardened.yaml) for a locked-down setup. Licensed [MIT](LICENSE).
+- HiveDock uses the Docker socket, which is as powerful as root. Keep it on your home network or behind a proxy with its own login.
+- No analytics and no telemetry. It contacts only the registries your stacks use, GHCR for its own updates, and the icon library.
+- Releases are signed, and HiveDock verifies the signature before updating itself.
+- Login is always on. For single sign-on, see the settings below.
+
+More in [THREAT_MODEL.md](THREAT_MODEL.md) and [SECURITY.md](SECURITY.md). There's also a [locked-down setup](deploy/compose.hardened.yaml).
+
+## Settings
+
+| Variable | Default | What it does |
+|---|---|---|
+| `STACKS_DIR` | `/opt/stacks` | Folder with your stacks. Same path inside and outside the container. |
+| `DATA_DIR` | `/app/data` | Where HiveDock keeps its own settings. |
+| `PORT` | `5001` | Port to listen on. |
+| `PUBLIC_HOST` | request host | Address used for dashboard links. |
+| `CHECK_INTERVAL` | `30m` | How often to look for updates. `off` disables it. |
+| `ADMIN_USER` / `ADMIN_PASSWORD_FILE` | unset | Create the account without the setup token. |
+| `AUTH_TRUSTED_HEADER` | unset | Header with the logged-in user, for Authelia, authentik, or Caddy. |
+| `AUTH_TRUSTED_PROXY_CIDRS` | unset | Networks that proxy sits in. Required with the header above. |
+| `AGENT_TOKEN` | unset | Shared token for other machines. You can also create one in Settings → Hosts. |
+| `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, or `error`. |
+
+Behind a reverse proxy, forward `X-Forwarded-Proto` and allow WebSocket upgrades on `/api/ws`.
+
+You can also set a card's details with labels:
+
+```yaml
+labels:
+  hivedock.name: My App
+  hivedock.group: Media
+  hivedock.icon: jellyfin        # dashboard-icons name or an image URL
+  hivedock.url: https://app.lan
+  hivedock.hidden: "true"
+```
 
 ## Built with Claude
 
-The whole codebase, backend, frontend, tests, and CI, was written with [Claude](https://claude.com). If you want the deeper docs, there's [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/PRD.md](docs/PRD.md), and [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+HiveDock's code, tests, and docs were written with [Claude](https://claude.com), and I run it on my own server. You don't have to take that on trust: the [tests](.github/workflows/ci.yml) run on every change, releases are [signed](.github/workflows/release.yml), and the [threat model](THREAT_MODEL.md) says what it can and can't protect you from.
+
+[Architecture](docs/ARCHITECTURE.md) · [Changelog](CHANGELOG.md) · [MIT licence](LICENSE)

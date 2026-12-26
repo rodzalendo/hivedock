@@ -385,6 +385,8 @@ const en: Dict = {
   "updates.sectionUndo": "Recent updates you can undo",
   "updates.undoHelp": "HiveDock keeps the previous version of each updated app for 7 days.",
   "updates.previousBuild": "previous build",
+
+  "updates.someUnchecked": "Not checked: {{n}}",
 };
 
 const pl: Dict = {
@@ -748,6 +750,8 @@ const pl: Dict = {
   "updates.sectionUndo": "Ostatnie aktualizacje do cofnięcia",
   "updates.undoHelp": "HiveDock przechowuje poprzednią wersję każdej zaktualizowanej aplikacji przez 7 dni.",
   "updates.previousBuild": "poprzednia kompilacja",
+
+  "updates.someUnchecked": "Niesprawdzone: {{n}}",
 };
 
 const de: Dict = {
@@ -1111,6 +1115,8 @@ const de: Dict = {
   "updates.sectionUndo": "Letzte Updates, die rückgängig gemacht werden können",
   "updates.undoHelp": "HiveDock behält die vorherige Version jeder aktualisierten App 7 Tage lang.",
   "updates.previousBuild": "vorheriger Build",
+
+  "updates.someUnchecked": "Nicht geprüft: {{n}}",
 };
 
 const es: Dict = {
@@ -1474,6 +1480,8 @@ const es: Dict = {
   "updates.sectionUndo": "Actualizaciones recientes que puedes deshacer",
   "updates.undoHelp": "HiveDock guarda la versión anterior de cada aplicación actualizada durante 7 días.",
   "updates.previousBuild": "compilación anterior",
+
+  "updates.someUnchecked": "Sin comprobar: {{n}}",
 };
 
 const fr: Dict = {
@@ -1837,6 +1845,8 @@ const fr: Dict = {
   "updates.sectionUndo": "Mises à jour récentes annulables",
   "updates.undoHelp": "HiveDock conserve la version précédente de chaque application mise à jour pendant 7 jours.",
   "updates.previousBuild": "build précédent",
+
+  "updates.someUnchecked": "Non vérifié : {{n}}",
 };
 
 export const dicts: Record<Lang, Dict> = { en, pl, de, es, fr };

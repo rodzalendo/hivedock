@@ -224,6 +224,20 @@ and comment-preserving targeted tag rewrites (env-interpolated tags surfaced,
 never rewritten). A background scheduler re-reads the interval each minute so
 Settings changes apply without a restart. Apply paths: semver → rewrite the
 `image:` line + redeploy; digest → `up -d --pull always` (no tag to rewrite).
+
+Updates run in a server-side queue (`server/applyupdates.go`, two stacks at a
+time) and every operation's phase lives in the server (`server/operations.go`,
+persisted; unfinished ones become `interrupted` on boot). The UI only renders
+`GET /api/operations`, so a refresh or second device can't disagree with it.
+
+Undo (`server/undo.go`): before an update, each running service's image ID is
+tagged `hivedock-undo:<hash>` and recorded; an update whose old image can't be
+kept is refused. Undo rewrites the tag back (or re-points the mutable tag at the
+old image) and redeploys without pulling. Kept images expire after 7 days. For a
+mutable tag this re-points the tag for the whole Docker host: another stack on
+the same tag gets the old image at its next redeploy. Volumes are never touched.
+Local host only.
+
 Per-image ignore pins a version (mutable even when up to date). No webhooks:
 update state surfaces on the Updates page and the sidebar badge.
 

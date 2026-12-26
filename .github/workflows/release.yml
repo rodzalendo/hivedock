@@ -75,8 +75,8 @@ jobs:
           DIGEST: ${{ steps.build.outputs.digest }}
         run: cosign sign --yes "ghcr.io/${{ github.repository }}@${DIGEST}"
 
-  # Every vX.Y.Z tag also gets a GitHub Release with notes generated from the
-  # commits since the previous release (edit on GitHub afterwards if needed).
+  # Every vX.Y.Z tag also gets a GitHub Release. Its notes are that version's
+  # section of CHANGELOG.md; without one, GitHub generates them from commits.
   github-release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: publish
@@ -84,7 +84,17 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
+      - name: Take this version's notes from the changelog
+        id: notes
+        run: |
+          awk -v want="## ${GITHUB_REF_NAME#v}" '$0 == want {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
+          if grep -q '[^[:space:]]' notes.md; then
+            sed -i "s#](docs/#](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/docs/#g" notes.md
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Create GitHub release
         uses: softprops/action-gh-release@v3
         with:
-          generate_release_notes: true
+          body_path: ${{ steps.notes.outputs.found == 'true' && 'notes.md' || '' }}
+          generate_release_notes: ${{ steps.notes.outputs.found != 'true' }}

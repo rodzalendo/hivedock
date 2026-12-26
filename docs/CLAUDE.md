@@ -18,6 +18,7 @@ task test     # go test ./... && cd web && npm test
 task lint     # golangci-lint + eslint
 task fixture  # (re)create dev stacks in ./dev-stacks/
 task deploy   # build amd64 image, docker save | ssh load to PCT 102, compose up (see docs/DEPLOYMENT.md)
+VITE_DEMO=1 vite build --base=/hivedock/   # online demo (web/src/demo.ts), served from the gh-pages branch
 task seed     # run deploy/seed-test-stacks.sh against PCT 102's /opt/stacks-test
 ```
 
@@ -43,6 +44,7 @@ Always run `task test` and `task lint` before considering a task done. Phase exi
 - API: REST for request/response, WebSocket only for streams (logs, deploy output, events, stats). JSON errors: `{"error": "..."}` with correct status codes.
 - Frontend: views in `web/src/views/{Home,Stacks,Updates,Settings}`, shared components in `web/src/components`. Server state via TanStack Query; no global state library. Six selectable themes (Hive Dark default) via CSS variables; user-facing strings go through `useI18n().t(key)` with the dictionaries in `web/src/i18n.tsx` (en/pl/de/es/fr) — add new copy as a key in all five languages.
 - Labels namespace: `hivedock.*` primary, `homepage.*` read as fallback (migration path — keep working).
+- Releases: add a `## X.Y.Z` section to `CHANGELOG.md` before tagging; the release workflow publishes it as the release notes.
 - Commits: conventional (`feat:`, `fix:`, `refactor:`), small and focused.
 
 ## Testing against real Docker

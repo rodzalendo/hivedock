@@ -683,7 +683,7 @@ function StackDetail({
       </div>
 
       {/* Below: Compose/Env (toggled) on the left, always-on Logs right. */}
-      <div className={`grid gap-4 ${managed ? "xl:grid-cols-2" : ""}`}>
+      <div className={`grid grid-cols-[minmax(0,1fr)] gap-4 ${managed ? "xl:grid-cols-[repeat(2,minmax(0,1fr))]" : ""}`}>
         {managed && <ConfigCard key={`cfg-${key}`} stack={stack.name} host={host} />}
 
         <OutputCard

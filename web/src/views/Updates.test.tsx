@@ -119,3 +119,19 @@ test("a broken update names the reason and can be undone after confirming", asyn
   fireEvent.click(buttons[buttons.length - 1]);
   await waitFor(() => expect(undoCalls()).toBe(1));
 });
+
+test("does not claim everything is up to date before images were checked", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL) =>
+      String(input).includes("/api/operations")
+        ? jsonResponse({ operations: [], checking: false })
+        : jsonResponse([
+            { image: "nginx:1.27", kind: "unchecked", hasUpdate: false, usedBy: [{ stack: "web", service: "web" }] },
+          ]),
+    ),
+  );
+  renderUpdates();
+  expect(await screen.findByText("Not checked: 1")).toBeInTheDocument();
+  expect(screen.queryByText("Everything up to date")).not.toBeInTheDocument();
+});
