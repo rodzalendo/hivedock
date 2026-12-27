@@ -12,13 +12,13 @@ Include a description, affected version (see the sidebar/`/api/health`), and a r
 
 ## Supported versions
 
-HiveDock is pre-1.0 and ships from a single line. Security fixes land on the latest release (`:latest` / newest `vX.Y.Z` tag). Run a release build, not `:edge`, on anything you care about, and keep it current — the sidebar tells you when a newer release exists.
+HiveDock ships from a single line. Security fixes land on the latest release (`:latest` / newest `vX.Y.Z` tag). Keep it current — the sidebar tells you when a newer release exists.
 
 ## What HiveDock connects to (the "does it phone home" answer)
 
 HiveDock makes **no** analytics, telemetry, or crash-reporting calls — ever. The only outbound connections are:
 
-1. **`ghcr.io`** — to check whether a newer *HiveDock* release exists (the sidebar version check and self-update), and to fetch that release's cosign signature so it can be verified. Skipped entirely for `dev`/`edge` builds, and for the `off` / `check-only` update modes as documented. Signature verification uses a sigstore trust root baked into the image and verifies the transparency-log proof offline, so it needs no call to Rekor; cosign may occasionally refresh an expired trust root from the sigstore TUF CDN (`tuf-repo-cdn.sigstore.dev`).
+1. **`ghcr.io`** — to check whether a newer *HiveDock* release exists (the sidebar version check and self-update), and to fetch that release's cosign signature so it can be verified. Skipped entirely for `dev` builds, and for the `off` / `check-only` update modes as documented. Signature verification uses a sigstore trust root baked into the image and verifies the transparency-log proof offline, so it needs no call to Rekor; cosign may occasionally refresh an expired trust root from the sigstore TUF CDN (`tuf-repo-cdn.sigstore.dev`).
 2. **Container registries you already use** — Docker Hub, GHCR, LinuxServer (lscr.io), Quay — to check your images for updates. Only the registries your stacks reference are contacted, and only for tag/digest metadata (HEAD requests where possible).
 3. **Icon CDNs** (dashboard-icons, selfh.st) — once per newly seen image to fetch its icon, which is then cached under `DATA_DIR` and served locally. Existing installs re-fetch nothing.
 
@@ -48,13 +48,19 @@ Nothing else leaves the box. If you find a connection not on this list, that's a
 - **Log output is sanitized server-side** — terminal escape sequences and stray control bytes are stripped from container log lines before they reach the browser, and all dynamic strings render as text nodes (no `innerHTML`, enforced in CI).
 - **Strict response headers** — a Content-Security-Policy with **zero external origins** (`default-src 'self'`, `img-src 'self' data:` — even custom icon URLs are proxied server-side, SSRF-guarded), plus `nosniff`, `frame-ancestors 'none'`, and a restrictive `Referrer-Policy` on every response.
 
+## How fixes reach you
+
+- Every change is scanned for known holes in the Go code HiveDock uses, and a hit blocks the build.
+- Once a week the published release is scanned again, because new holes are found in old code. A hit alerts the maintainer.
+- Each release picks up the newest patch versions of Go and Alpine.
+
 ## Known limitations, stated plainly
 
 Being explicit beats being discovered. The full picture — assets, trust boundaries, and residual risks — is in [`THREAT_MODEL.md`](THREAT_MODEL.md). In short:
 
 - **Socket access is root-equivalent.** No in-app control changes this while the socket is reachable; `deploy/compose.hardened.yaml` shows how to reduce surface (cap-drop, read-only rootfs, socket proxy).
 - **No at-rest encryption** for stored settings or `.env` beyond filesystem permissions.
-- **Release-pipeline trust.** Verified self-update moves the trust root from a registry password to HiveDock's GitHub Actions release workflow (keyless OIDC). A compromise of that workflow could produce a validly-signed malicious image; the tag protection, required-reviewer release environment, and SLSA provenance on each build exist to reduce that risk. SSH remains the universal fallback.
+- **Release-pipeline trust.** Verified self-update moves the trust root from a registry password to HiveDock's GitHub Actions release workflow (keyless OIDC). A compromise of that workflow could produce a validly-signed malicious image; release tags that can't be moved or deleted, build tools pinned to exact versions, and SLSA provenance on each build reduce that risk. There is no second reviewer: this is a one-person project. SSH remains the universal fallback.
 
 > **`AUTH_DISABLED` was removed.** It disabled authentication entirely and turned a socket-holding mutator into an open proxy. The container now refuses to boot if the variable is still set. Use trusted-header (forward-auth) SSO instead: set `AUTH_TRUSTED_HEADER` + `AUTH_TRUSTED_PROXY_CIDRS` behind Authelia/authentik/Caddy. The header is honored only when the request's real TCP peer is inside a configured CIDR (evaluated before `X-Forwarded-For` rewriting), so it cannot be spoofed from outside your proxy network.
 

@@ -1,0 +1,40 @@
+name: Security watch
+
+# Once a week, asks one question: does the HiveDock release people are running
+# right now have known security holes? If so this run fails and GitHub emails the
+# owner. It opens no pull requests; the fix is usually just cutting a new release.
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  latest-release:
+    name: Known holes in the latest release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version: "1.27"
+          check-latest: true
+          cache: false
+      - name: Scan with the Go version the release was built with
+        run: |
+          tag=$(git tag -l 'v*' --sort=-v:refname | head -1)
+          git checkout -q "$tag"
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          docker create --name hd "ghcr.io/${{ github.repository }}:${tag#v}" >/dev/null
+          docker cp hd:/usr/local/bin/hivedock ./hivedock-released
+          built=$(go version ./hivedock-released | awk '{print $2}')
+          echo "release $tag was built with $built"
+          GOTOOLCHAIN="$built" govulncheck ./internal/... ./cmd/...
+      - name: Scan the web interface's libraries
+        if: always()
+        working-directory: web
+        run: npm audit --omit=dev --audit-level=high

@@ -13,10 +13,11 @@ jobs:
     name: Go test + vet
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
-          go-version: "1.23"
+          go-version: "1.27"
+          check-latest: true
           cache: true
       - name: go vet
         run: go vet ./internal/... ./cmd/...
@@ -27,20 +28,20 @@ jobs:
     name: staticcheck + govulncheck
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
-          go-version: "1.23"
+          go-version: "1.27"
+          check-latest: true
           cache: true
       - name: staticcheck
         run: |
-          go install honnef.co/go/tools/cmd/staticcheck@2024.1.1
+          go install honnef.co/go/tools/cmd/staticcheck@latest
           staticcheck ./internal/... ./cmd/...
-      # Advisory only: the Docker SDK + otel deps are pinned to the self-consistent
-      # Go 1.23 set on purpose (see go.mod), so a fix can require a toolchain bump
-      # we take deliberately — not automatically on every advisory.
-      - name: govulncheck (advisory)
-        continue-on-error: true
+      # Blocking: only flags holes in code HiveDock really calls. The fix is
+      # nearly always the next Go patch release, which CI and the Dockerfile
+      # pick up by themselves.
+      - name: govulncheck
         run: |
           go install golang.org/x/vuln/cmd/govulncheck@latest
           govulncheck ./...
@@ -49,7 +50,7 @@ jobs:
     name: Security grep gates
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       # Untrusted strings (container logs, hivedock.description labels) must
       # never reach innerHTML. All dynamic content renders as React text nodes.
       - name: No dangerouslySetInnerHTML
@@ -77,8 +78,8 @@ jobs:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "20"
           cache: npm
@@ -95,10 +96,10 @@ jobs:
     name: Docker image builds
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: docker/setup-buildx-action@v3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
       - name: Build (amd64, no push)
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
           push: false

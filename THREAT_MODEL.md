@@ -102,8 +102,8 @@ verification surfaces an alert, never a silent update.
 
 - **Release-pipeline compromise.** Verified self-update relocates the trust root
   from a registry password to HiveDock's GitHub Actions release workflow. An
-  attacker who fully compromised that workflow (protected tags, required-reviewer
-  release environment, SHA-pinned actions are the defenses) could produce a
+  attacker who fully compromised that workflow (release tags can't be moved or deleted and
+  build tools are pinned to exact versions, but there is no second reviewer) could produce a
   validly-signed malicious image. SSH remains the universal fallback to recover.
 - **Secrets on disk.** `.env` files hold secrets as plaintext, protected by
   filesystem permissions on `DATA_DIR`/`STACKS_DIR`, not encryption at rest. This

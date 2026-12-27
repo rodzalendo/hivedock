@@ -76,11 +76,9 @@ func NormalizeProject(dirBase string) string {
 // classified truth model. daemonOK=false means the container list is unreliable
 // (daemon unreachable): managed stacks still show, with unknown status.
 //
-// fileHashes maps stack name -> service -> on-disk config hash (from
-// `docker compose config --hash`); when present, a running container whose
-// com.docker.compose.config-hash differs is flagged as drifted. Pass nil to
-// skip drift detection.
-func Merge(scanned []ScannedStack, containers []docker.Container, daemonOK bool, fileHashes map[string]map[string]string) []Stack {
+// files maps stack name -> what its files on disk say; a running container that
+// no longer matches is flagged as drifted. Pass nil to skip drift detection.
+func Merge(scanned []ScannedStack, containers []docker.Container, daemonOK bool, files map[string]FileConfig) []Stack {
 	// Index running containers by compose project (skip one-off `compose run`).
 	byProject := map[string][]docker.Container{}
 	var standalone []docker.Container
@@ -102,7 +100,7 @@ func Merge(scanned []ScannedStack, containers []docker.Container, daemonOK bool,
 	for _, s := range scanned {
 		cts := byProject[s.Project]
 		matchedProjects[s.Project] = true
-		out = append(out, buildManaged(s, cts, daemonOK, fileHashes[s.Name]))
+		out = append(out, buildManaged(s, cts, daemonOK, files[s.Name]))
 	}
 
 	// 2. External compose projects: running, but no compose file under STACKS_DIR.
@@ -129,7 +127,7 @@ func Merge(scanned []ScannedStack, containers []docker.Container, daemonOK bool,
 	return out
 }
 
-func buildManaged(s ScannedStack, cts []docker.Container, daemonOK bool, hashes map[string]string) Stack {
+func buildManaged(s ScannedStack, cts []docker.Container, daemonOK bool, file FileConfig) Stack {
 	byService := indexByService(cts)
 
 	// Union of compose-defined services and any running services (a running
@@ -155,9 +153,7 @@ func buildManaged(s ScannedStack, cts []docker.Container, daemonOK bool, hashes 
 		if ct, ok := byService[name]; ok {
 			applyContainer(&svc, ct)
 			svc.Labels = mergeLabels(composeLabels, ct.Labels)
-			// Drift: the running container's config-hash differs from the
-			// hash of the current on-disk config for this service.
-			if fileHash, ok := hashes[name]; ok && ct.ConfigHash != "" && fileHash != ct.ConfigHash {
+			if file.drifted(name, ct) {
 				svc.Drifted = true
 				stackDrift = true
 			}

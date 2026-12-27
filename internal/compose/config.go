@@ -8,9 +8,11 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"os/exec"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -21,15 +23,30 @@ import (
 //
 // It runs: docker compose -f <file> --project-directory <dir> config --hash '*'
 // which prints "service<TAB>hash" lines and does not touch the daemon.
-func ConfigHashes(ctx context.Context, composeFile, projectDir string) (map[string]string, error) {
+//
+// joined maps a service that uses another service's network (network_mode:
+// service:X) to X's container ID. Compose fills that ID in before it hashes a
+// container, so without it such a service would look changed forever.
+func ConfigHashes(ctx context.Context, composeFile, projectDir string, joined map[string]string) (map[string]string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 
-	cmd := exec.CommandContext(ctx, "docker", "compose",
-		"-f", composeFile,
-		"--project-directory", projectDir,
-		"config", "--hash", "*",
-	)
+	args := []string{"compose", "-f", composeFile}
+	var override []byte
+	if len(joined) > 0 {
+		services := map[string]any{}
+		for name, id := range joined {
+			services[name] = map[string]string{"network_mode": "container:" + id}
+		}
+		var err error
+		if override, err = json.Marshal(map[string]any{"services": services}); err != nil { // JSON is valid YAML
+			return nil, fmt.Errorf("network override: %w", err)
+		}
+		args = append(args, "-f", "-")
+	}
+	args = append(args, "--project-directory", projectDir, "config", "--hash", "*")
+	cmd := exec.CommandContext(ctx, "docker", args...)
+	cmd.Stdin = bytes.NewReader(override)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -55,4 +72,24 @@ func ConfigHashes(ctx context.Context, composeFile, projectDir string) (map[stri
 		return nil, fmt.Errorf("scan config --hash output: %w", err)
 	}
 	return hashes, nil
+}
+
+var composeVersion struct {
+	sync.Mutex
+	v string
+}
+
+// Version returns the Compose version HiveDock runs ("" if it can't be asked).
+// It can't change while we run, so a successful answer is kept.
+func Version(ctx context.Context) string {
+	composeVersion.Lock()
+	defer composeVersion.Unlock()
+	if composeVersion.v == "" {
+		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		if out, err := exec.CommandContext(ctx, "docker", "compose", "version", "--short").Output(); err == nil {
+			composeVersion.v = strings.TrimPrefix(strings.TrimSpace(string(out)), "v")
+		}
+	}
+	return composeVersion.v
 }

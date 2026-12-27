@@ -15,7 +15,7 @@ RUN npm run build
 # Also runs on the native BUILD platform and CROSS-compiles to the target arch
 # (TARGETOS/TARGETARCH are provided by buildx). CGO is off, so cross-compilation
 # is trivial and fast — no arm64 emulation for the Go build.
-FROM --platform=$BUILDPLATFORM golang:1.23-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
 WORKDIR /src
 # The compose CLI is a runtime dependency (subprocess), not a build one.
 COPY go.mod go.sum* ./
@@ -33,13 +33,14 @@ RUN CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH} go build \
 
 # --- cosign: the signature-verification tool for the self-update check (§3.2).
 # Pinned by digest — the tool that verifies our supply chain is itself verified.
-FROM ghcr.io/sigstore/cosign/cosign:v2.4.3@sha256:c77247c92f4dfea851c70555738226498393e34e2f9ca83cb959e51c230e4ad7 AS cosign
+FROM ghcr.io/sigstore/cosign/cosign:v2.6.6@sha256:c0a27beac000421ab241a3e6e5a26e2abf4a1b33b984303f32712903a120b9d5 AS cosign
 
 # --- Stage 3: runtime -------------------------------------------------------
-FROM alpine:3.20
+FROM alpine:3.24
 # docker-cli + compose plugin: Hivedock shells out to `docker compose`.
 # git: optional local audit trail of stack changes (opt-in, §5.4).
-RUN apk add --no-cache docker-cli docker-cli-compose git ca-certificates tzdata
+# upgrade: the base image can lag behind Alpine's own security fixes.
+RUN apk upgrade --no-cache && apk add --no-cache docker-cli docker-cli-compose git ca-certificates tzdata
 WORKDIR /app
 COPY --from=build /out/hivedock /usr/local/bin/hivedock
 # cosign is a static Go binary — runs on alpine/musl as-is.

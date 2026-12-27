@@ -20,12 +20,13 @@ import (
 
 // Compose label keys Hivedock reads to reconstruct stack membership.
 const (
-	LabelProject    = "com.docker.compose.project"
-	LabelService    = "com.docker.compose.service"
-	LabelWorkingDir = "com.docker.compose.project.working_dir"
-	LabelConfigFile = "com.docker.compose.project.config_files"
-	LabelConfigHash = "com.docker.compose.config-hash"
-	LabelOneoff     = "com.docker.compose.oneoff"
+	LabelProject        = "com.docker.compose.project"
+	LabelService        = "com.docker.compose.service"
+	LabelWorkingDir     = "com.docker.compose.project.working_dir"
+	LabelConfigFile     = "com.docker.compose.project.config_files"
+	LabelConfigHash     = "com.docker.compose.config-hash"
+	LabelComposeVersion = "com.docker.compose.version"
+	LabelOneoff         = "com.docker.compose.oneoff"
 )
 
 // Client is a thin wrapper over the Docker SDK client.
@@ -135,20 +136,22 @@ type Port struct {
 // Container is a normalized, read-only view of a container plus its parsed
 // compose provenance.
 type Container struct {
-	ID         string
-	Name       string
-	Image      string
-	ImageID    string // the exact image it was created from
-	State      string // running, exited, created, paused, ...
-	Status     string // human-readable ("Up 3 hours")
-	Health     string // health-check state: healthy/unhealthy/starting ("" = no check)
-	Ports      []Port
-	Labels     map[string]string
-	Project    string // compose project ("" if not compose-managed)
-	Service    string // compose service
-	WorkingDir string // compose project working_dir (absolute)
-	ConfigHash string // compose per-service config hash (drift detection)
-	Oneoff     bool   // compose one-off container (`compose run`); excluded from stack views
+	ID             string
+	Name           string
+	Image          string
+	ImageID        string // the exact image it was created from
+	State          string // running, exited, created, paused, ...
+	Status         string // human-readable ("Up 3 hours")
+	Health         string // health-check state: healthy/unhealthy/starting ("" = no check)
+	Ports          []Port
+	Labels         map[string]string
+	Project        string // compose project ("" if not compose-managed)
+	Service        string // compose service
+	WorkingDir     string // compose project working_dir (absolute)
+	ConfigHash     string // compose per-service config hash (drift detection)
+	ComposeVersion string // the Compose that created it; versions can hash the same config differently
+	Created        int64  // unix seconds
+	Oneoff         bool   // compose one-off container (`compose run`); excluded from stack views
 }
 
 // parseHealth extracts the health-check state from the human status string the
@@ -369,20 +372,22 @@ func (c *Client) ListContainers(ctx context.Context) ([]Container, error) {
 			labels = map[string]string{}
 		}
 		out = append(out, Container{
-			ID:         ct.ID,
-			Name:       name,
-			Image:      ct.Image,
-			ImageID:    ct.ImageID,
-			State:      ct.State,
-			Status:     ct.Status,
-			Health:     parseHealth(ct.Status),
-			Ports:      ports,
-			Labels:     labels,
-			Project:    labels[LabelProject],
-			Service:    labels[LabelService],
-			WorkingDir: labels[LabelWorkingDir],
-			ConfigHash: labels[LabelConfigHash],
-			Oneoff:     labels[LabelOneoff] == "True" || labels[LabelOneoff] == "true",
+			ID:             ct.ID,
+			Name:           name,
+			Image:          ct.Image,
+			ImageID:        ct.ImageID,
+			State:          ct.State,
+			Status:         ct.Status,
+			Health:         parseHealth(ct.Status),
+			Ports:          ports,
+			Labels:         labels,
+			Project:        labels[LabelProject],
+			Service:        labels[LabelService],
+			WorkingDir:     labels[LabelWorkingDir],
+			ConfigHash:     labels[LabelConfigHash],
+			ComposeVersion: labels[LabelComposeVersion],
+			Created:        ct.Created,
+			Oneoff:         labels[LabelOneoff] == "True" || labels[LabelOneoff] == "true",
 		})
 	}
 	return out, nil

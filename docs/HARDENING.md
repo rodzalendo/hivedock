@@ -28,7 +28,7 @@ merge (update both together, per house rules). `docs/PRD.md` non-goals still bin
 >
 > **Landed (Phase B — supply chain):** §3 complete. Releases are cosign-signed
 > keyless via GitHub Actions OIDC with SLSA provenance + SBOM, multi-arch
-> (amd64+arm64), gated on a `release` environment. The in-app check resolves the
+> (amd64+arm64). The in-app check resolves the
 > candidate's digest and cosign-verifies it (bundled cosign binary, offline
 > against a seeded sigstore trust root — outbound stays ghcr-only) before
 > offering it; a failed verify surfaces an alert, never an offer. The apply path
@@ -150,8 +150,8 @@ dependency tree — the repo stays stdlib-first on Go 1.23), and verification ru
 
 Every release image is cosign-signed, keyless, via GitHub Actions OIDC. That
 relocates the crown jewels from a registry password to the workflow itself, so
-the workflow gets the protection: protected tags, a release environment with a
-required reviewer, all actions pinned by SHA. SLSA provenance attestation is
+the workflow gets the protection: release tags that can't be moved or deleted (repo
+ruleset) and all actions pinned by SHA. (No required reviewer: removed on purpose.) SLSA provenance attestation is
 attached (the official generator makes this nearly free). Builds are multi-arch
 (amd64 + arm64) and the signature covers the manifest index.
 

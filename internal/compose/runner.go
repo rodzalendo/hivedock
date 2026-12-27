@@ -98,7 +98,11 @@ func (r *Runner) Exec(ctx context.Context, op Op, onLine func(string)) error {
 	}
 
 	cmd := exec.CommandContext(ctx, "docker", commandArgs(op)...)
-	w := &lineEmitter{emit: onLine}
+	w := &lineEmitter{emit: func(line string) {
+		for _, l := range plainLines(line) {
+			onLine(l)
+		}
+	}}
 	cmd.Stdout = w
 	cmd.Stderr = w // combined, mutex-guarded so interleaved writes stay line-safe
 
@@ -112,10 +116,10 @@ func (r *Runner) Exec(ctx context.Context, op Op, onLine func(string)) error {
 
 // commandArgs builds the full `docker …` argument vector for op.
 //
-// --ansi never keeps the output pane free of terminal escape codes; there is no
-// TTY on the pipe, so compose already emits plain progress lines.
+// --ansi never keeps the output pane free of terminal escape codes. JSON progress
+// carries the download totals; plainLines turns it back into readable lines.
 func commandArgs(op Op) []string {
-	args := []string{"compose", "--ansi", "never", "-f", op.ComposeFile, "--project-directory", op.ProjectDir}
+	args := []string{"compose", "--ansi", "never", "--progress", "json", "-f", op.ComposeFile, "--project-directory", op.ProjectDir}
 	args = append(args, subcommandArgs(op.Action)...)
 	if op.Action == ActionDown && op.Volumes {
 		args = append(args, "-v")

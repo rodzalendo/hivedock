@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 
+	"github.com/rogalinski/hivedock/internal/compose"
 	"github.com/rogalinski/hivedock/internal/docker"
 )
 
@@ -43,21 +44,22 @@ func (s *Manager) List(ctx context.Context) ([]Stack, error) {
 	containers, daemonOK := s.listContainers(ctx)
 
 	// Drift only makes sense when we can compare against running containers.
-	var fileHashes map[string]map[string]string
+	var files map[string]FileConfig
 	if daemonOK {
-		fileHashes = s.computeHashes(ctx, scanned)
+		files = s.computeHashes(ctx, scanned, containers)
 	}
-	return Merge(scanned, containers, daemonOK, fileHashes), nil
+	return Merge(scanned, containers, daemonOK, files), nil
 }
 
 // computeHashes gathers on-disk config hashes for managed stacks (cached by
 // file mtime). Failures are logged and skipped — a missing compose CLI must not
 // break the listing, it just means no drift badges.
-func (s *Manager) computeHashes(ctx context.Context, scanned []ScannedStack) map[string]map[string]string {
-	out := map[string]map[string]string{}
+func (s *Manager) computeHashes(ctx context.Context, scanned []ScannedStack, containers []docker.Container) map[string]FileConfig {
+	out := map[string]FileConfig{}
+	version := compose.Version(ctx)
 	for _, st := range scanned {
-		if h, ok := s.drift.hashesFor(ctx, st); ok {
-			out[st.Name] = h
+		if h, ok := s.drift.hashesFor(ctx, st, joinedNetworks(st, containers)); ok {
+			out[st.Name] = FileConfig{Hashes: h, Changed: configChanged(st), ComposeVersion: version}
 		}
 	}
 	return out

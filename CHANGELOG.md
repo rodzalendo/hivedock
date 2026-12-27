@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.3.5
+
+A security release. Updating is recommended.
+
+- **Current building blocks.** HiveDock was built with an old Go version that had more than 20 known security holes in parts it uses, on an Alpine version that no longer gets fixes. Both are now current, and so are Docker Compose and the tool that checks release signatures.
+- **It stays that way.** Known holes now block a build, and the published release is scanned every week.
+- **More accurate download progress**, based on the real size of each image.
+- Fixed: apps that use another container's network, such as qBittorrent behind gluetun, always showed "Drift" even when nothing had changed.
+- Release tags can no longer be moved or deleted, and build tools are pinned to exact versions.
+- Corrected the security documents, which described protections that weren't in place.
+
+Good to know: Docker Compose went from 2.27 to 5.7. The first time you deploy or update a stack from HiveDock after this, Compose may recreate all of its containers once, even unchanged ones.
+
 ## 1.3.4
 
 - **Check now for HiveDock itself.** Click the version number in the sidebar, or at the top on a phone, to look for a new release right away. It also shows when it last checked.
