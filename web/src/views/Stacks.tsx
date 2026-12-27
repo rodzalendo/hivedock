@@ -10,6 +10,8 @@ import {
   fetchUpdates,
   type Stack,
   type Service,
+  fetchSettings,
+  setAutoUndo,
 } from "../api";
 import { useHost, setHost } from "../hostStore";
 import {
@@ -19,6 +21,7 @@ import {
   OriginBadge,
   ServiceDot,
   StatusDot,
+  HelpTip,
 } from "../components/ui";
 import { useI18n } from "../i18n";
 import { dockerRunToCompose } from "../dockerRun";
@@ -649,6 +652,7 @@ function StackDetail({
             {/* Buttons only — their output renders in the Logs card below, so
                 it survives navigating away mid-operation (deployStore). */}
             <DeployActions stack={stack.name} host={host} />
+            {host === "local" && <AutoUndoToggle stack={stack.name} />}
           </div>
         )}
 
@@ -694,6 +698,44 @@ function StackDetail({
           managed={managed}
         />
       </div>
+    </div>
+  );
+}
+
+// AutoUndoToggle opts one stack into going back by itself after a bad update.
+function AutoUndoToggle({ stack }: { stack: string }) {
+  const { t } = useI18n();
+  const qc = useQueryClient();
+  const { autoUndo, loaded } = useOperations();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function toggle(on: boolean) {
+    setBusy(true);
+    setError(null);
+    try {
+      await setAutoUndo(stack, on);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("common.wentWrong"));
+    }
+    await qc.invalidateQueries({ queryKey: ["operations"] });
+    setBusy(false);
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 px-5 pb-3 text-xs text-zinc-400">
+      <label className="flex cursor-pointer items-center gap-2">
+        <input
+          type="checkbox"
+          checked={autoUndo.includes(stack)}
+          disabled={busy || !loaded}
+          onChange={(e) => void toggle(e.target.checked)}
+          className="accent-accent-600"
+        />
+        {t("stacks.autoUndo")}
+      </label>
+      <HelpTip>{t("stacks.autoUndoHelp")}</HelpTip>
+      {error && <span className="text-red-400">{error}</span>}
     </div>
   );
 }
@@ -993,7 +1035,8 @@ function ServiceRow({
   const [posting, setPosting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [shell, setShell] = useState(false);
-  const canShell = svc.state === "running" && !!svc.containerId;
+  const { data: settings } = useQuery({ queryKey: ["settings"], queryFn: fetchSettings });
+  const canShell = settings?.containerShell !== false && svc.state === "running" && !!svc.containerId;
 
   const op = operations.find((o) => o.host === host && o.stack === stack && isActive(o));
   const busy = posting || op?.service === svc.name;

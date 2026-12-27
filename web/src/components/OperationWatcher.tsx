@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import type { Operation } from "../api";
 import { syncOperations } from "../deployStore";
 import { useI18n } from "../i18n";
-import { isActive, isFailed, useOperations } from "../operations";
+import { isActive, isFailed, useOperations, wentBack } from "../operations";
 import { navigate } from "../useHashRoute";
 
 type Toast = { id: string; text: string; failed: boolean; go: () => void };
@@ -49,10 +49,13 @@ export default function OperationWatcher() {
         go: () => navigate("stacks", o.stack),
       }));
     // A batch gets one notice at the end rather than one per stack.
-    batch.current.push(...fresh.filter((o) => o.kind === "update"));
+    // Going back replaces the failed update it follows, so a stack counts once.
+    const updated = fresh.filter((o) => o.kind === "update");
+    batch.current = batch.current.filter((b) => !updated.some((o) => o.stack === b.stack));
+    batch.current.push(...updated);
     const stillUpdating = operations.some((o) => o.kind === "update" && isActive(o));
     if (batch.current.length > 0 && !stillUpdating) {
-      const failed = batch.current.filter(isFailed).length;
+      const failed = batch.current.filter((o) => isFailed(o) || wentBack(o)).length;
       next.push({
         id: batch.current[0].id,
         text: t(failed > 0 ? "toast.updatesFailed" : "toast.updatesDone", {

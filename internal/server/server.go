@@ -128,6 +128,7 @@ func newServer(ctx context.Context, cfg config.Config, logger *slog.Logger, db *
 		// boot check put the server in read-only mode, unsafe methods are refused.
 		r.Group(func(r chi.Router) {
 			r.Use(api.requireAuth)
+			r.Use(api.recordActivity)
 			r.Use(api.enforceReadOnly)
 			r.Get("/ws", api.websocket)
 			r.Get("/containers/{id}/exec", api.containerExec)
@@ -170,6 +171,12 @@ func newServer(ctx context.Context, cfg config.Config, logger *slog.Logger, db *
 			r.Get("/settings/registries", api.listRegistries)
 			r.Put("/settings/registries", api.putRegistry)
 			r.Delete("/settings/registries", api.deleteRegistry)
+			r.Get("/activity", api.listActivity)
+			r.Get("/account", api.account)
+			r.Post("/account/password", api.changePassword)
+			r.Post("/account/2fa/start", api.start2FA)
+			r.Post("/account/2fa/enable", api.enable2FA)
+			r.Post("/account/2fa/disable", api.disable2FA)
 			r.Get("/app/update", api.appUpdate)
 			r.Post("/app/update", api.selfUpdate)
 			r.Get("/updates", api.listUpdates)
@@ -178,6 +185,7 @@ func newServer(ctx context.Context, cfg config.Config, logger *slog.Logger, db *
 			r.Post("/updates/apply", api.applyUpdates)
 			r.Post("/updates/retry", api.retryUpdate)
 			r.Post("/updates/undo", api.undoUpdate)
+			r.Put("/updates/auto-undo", api.setAutoUndo)
 			r.Get("/operations", api.listOperations)
 			r.Get("/operations/log", api.operationLog)
 			r.Delete("/operations", api.dismissOperations)
@@ -226,6 +234,9 @@ type api struct {
 	checking     atomic.Bool // guards against concurrent update-check runs
 	selfUpdating atomic.Bool // guards against concurrent self-updates
 	selfCheck    selfCheckCache
+
+	totpMu     sync.Mutex // guards read-modify-write of the two-step state
+	pending2FA pendingTOTP
 
 	setupMu    sync.Mutex // guards setupToken
 	setupToken string     // one-time first-run token ("" once setup completes / when bootstrapped)

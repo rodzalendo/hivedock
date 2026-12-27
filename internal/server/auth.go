@@ -258,6 +258,7 @@ func (a *api) authSetup(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "failed to start session")
 		return
 	}
+	a.logActivity(store.Activity{User: username, IP: ip, Action: "account.create"})
 	writeJSON(w, http.StatusOK, authStatusResponse{Authenticated: true, Username: username})
 }
 
@@ -268,7 +269,7 @@ func (a *api) authLogin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "store unavailable")
 		return
 	}
-	username, password, ok := decodeCredentials(w, r)
+	username, password, code, ok := decodeCredentials(w, r)
 	if !ok {
 		return
 	}
@@ -296,8 +297,13 @@ func (a *api) authLogin(w http.ResponseWriter, r *http.Request) {
 		a.login.fail(key)
 		// Fixed-format line for the fail2ban filter in SECURITY.md.
 		a.logger.Warn("auth: failed login", "user", username, "ip", ip)
+		// The typed name stays out of the log: people paste passwords there.
+		a.logActivity(store.Activity{IP: ip, Action: store.ActionLoginFailed})
 		time.Sleep(400 * time.Millisecond) // flat per-attempt damper on top of backoff
 		writeError(w, http.StatusUnauthorized, "invalid username or password")
+		return
+	}
+	if !a.secondStep(w, user, ip, key, code) {
 		return
 	}
 	a.login.reset(key)
@@ -306,7 +312,51 @@ func (a *api) authLogin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "failed to start session")
 		return
 	}
+	a.logActivity(store.Activity{User: user, IP: ip, Action: "login"})
 	writeJSON(w, http.StatusOK, authStatusResponse{Authenticated: true, Username: user})
+}
+
+// secondStep asks for and checks the login code when two-step login is on. It
+// runs only after the password was right. Wrong codes are limited per user as
+// well as per address, so knowing the password doesn't buy unlimited guesses
+// from many addresses.
+func (a *api) secondStep(w http.ResponseWriter, user, ip, key, code string) bool {
+	st, err := a.totp()
+	if err != nil {
+		a.logger.Error("auth: two-step state", "err", err)
+		writeError(w, http.StatusInternalServerError, "login failed")
+		return false
+	}
+	if st == nil {
+		return true
+	}
+	if strings.TrimSpace(code) == "" {
+		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "enter the code from your authenticator app", "needCode": true})
+		return false
+	}
+	codeKey := "2fa:" + user
+	if d := a.login.retryAfter(codeKey); d > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(int(d.Seconds())+1))
+		writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": "too many attempts; try again later", "needCode": true})
+		return false
+	}
+	ok, err := a.useSecondFactor(code)
+	if err != nil {
+		a.logger.Error("auth: two-step check", "err", err)
+		writeError(w, http.StatusInternalServerError, "login failed")
+		return false
+	}
+	if !ok {
+		a.login.fail(key)
+		a.login.fail(codeKey)
+		a.logger.Warn("auth: failed login", "user", user, "ip", ip)
+		a.logActivity(store.Activity{User: user, IP: ip, Action: store.ActionLoginFailed, Target: "code"})
+		time.Sleep(400 * time.Millisecond)
+		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "that code is wrong or was already used", "needCode": true})
+		return false
+	}
+	a.login.reset(codeKey)
+	return true
 }
 
 // initFirstRun runs once at startup when no admin exists yet: it bootstraps the
@@ -444,14 +494,15 @@ func isHTTPS(r *http.Request) bool {
 
 // decodeCredentials parses a {username, password} JSON body, writing a 400 and
 // returning ok=false on malformed input.
-func decodeCredentials(w http.ResponseWriter, r *http.Request) (username, password string, ok bool) {
+func decodeCredentials(w http.ResponseWriter, r *http.Request) (username, password, code string, ok bool) {
 	var body struct {
 		Username string `json:"username"`
 		Password string `json:"password"`
+		Code     string `json:"code"` // two-step login
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid request body")
-		return "", "", false
+		return "", "", "", false
 	}
-	return strings.TrimSpace(body.Username), body.Password, true
+	return strings.TrimSpace(body.Username), body.Password, body.Code, true
 }

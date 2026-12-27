@@ -29,6 +29,7 @@
 - **You see what's happening.** Every stack shows waiting, pulling with a percentage, restarting, then checking. Refresh the page or open it on your phone and it's still right.
 - **It checks the app came back.** An update only counts as done once the containers stay up and their health checks pass. If not, you get the reason, the log, and a Retry button.
 - **You can undo it.** HiveDock keeps the exact old image for 7 days, and one click puts it back, even for `:latest`.
+- **Or let it undo itself.** Tick one box on a stack, and if an update breaks it, the old version comes back without you. Off by default.
 
 Undo restores the app, not its data. If a new version already changed its database, the old one may not start, so keep backups of what matters.
 
@@ -118,7 +119,9 @@ Six themes. English, Polish, German, Spanish, and French.
 - HiveDock uses the Docker socket, which is as powerful as root. Keep it on your home network or behind a proxy with its own login.
 - No analytics and no telemetry. It contacts only the registries your stacks use, GHCR for its own updates, and the icon library.
 - Releases are signed, and HiveDock verifies the signature before updating itself.
-- Login is always on. For single sign-on, see the settings below.
+- Login is always on, with optional two-step login using any authenticator app. For single sign-on, see the settings below.
+- An activity log shows who logged in, changed something, or opened a shell. You can turn the container shell off.
+- Known security holes block a build, and the published release is scanned again every week.
 
 More in [THREAT_MODEL.md](THREAT_MODEL.md) and [SECURITY.md](SECURITY.md). There's also a [locked-down setup](deploy/compose.hardened.yaml).
 

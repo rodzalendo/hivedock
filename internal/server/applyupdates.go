@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/rogalinski/hivedock/internal/compose"
 	"github.com/rogalinski/hivedock/internal/hostops"
@@ -56,6 +57,11 @@ func (a *api) applyUpdates(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid body: stacks is required")
 		return
 	}
+	names := make([]string, 0, len(body.Stacks))
+	for _, u := range body.Stacks {
+		names = append(names, u.Stack)
+	}
+	setActivityTarget(r, strings.Join(names, ", "))
 	for _, u := range body.Stacks {
 		if _, err := a.managedStack(r.Context(), a.local, u.Stack); err != nil {
 			a.httpError(w, err)
@@ -81,6 +87,7 @@ func (a *api) retryUpdate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid body: stack is required")
 		return
 	}
+	setActivityTarget(r, body.Stack)
 	o, _, ok := a.ops.get("local", body.Stack)
 	if !ok || o.Kind != kindUpdate || !o.Retryable || o.Undo || (o.Phase != phaseError && o.Phase != phaseInterrupted) {
 		writeError(w, http.StatusConflict, "nothing to retry for this stack")
@@ -125,6 +132,7 @@ func (a *api) runUpdateQueue(be hostops.Backend, queue []queuedUpdate) {
 		a.updateSlots <- struct{}{}
 		go func(q queuedUpdate) {
 			defer func() { <-a.updateSlots }()
+			saved := false
 			a.executeDeploy("local", be, q.Stack, q.action(), "", q.id, q.release, opHooks{
 				prepare: func(ctx context.Context) error {
 					if !q.retry {
@@ -133,11 +141,15 @@ func (a *api) runUpdateQueue(be hostops.Backend, queue []queuedUpdate) {
 						if err := a.rememberVersions(ctx, be, q); err != nil {
 							return fmt.Errorf("could not save the current version, so nothing was changed: %w", err)
 						}
+						saved = true
 					}
 					return a.applyEdits(ctx, be, q)
 				},
 				verify: func(ctx context.Context) (string, error) { return a.watchHealth(ctx, be, q.Stack) },
 			})
+			if saved || q.retry {
+				a.undoIfFailed(be, q.Stack, q.id)
+			}
 		}(q)
 	}
 }

@@ -250,6 +250,15 @@ func (c *Client) ExecResize(ctx context.Context, execID string, rows, cols uint)
 	return c.cli.ContainerExecResize(ctx, execID, container.ResizeOptions{Height: rows, Width: cols})
 }
 
+// ContainerName resolves a container ID to its name ("" when it can't).
+func (c *Client) ContainerName(ctx context.Context, id string) string {
+	info, err := c.cli.ContainerInspect(ctx, id)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimPrefix(info.Name, "/")
+}
+
 // declaredHostPorts reads a container's configured host port bindings via
 // inspect (HostConfig.PortBindings) — available even when the container is
 // stopped, unlike the port list from ContainerList. Best-effort: returns nil on

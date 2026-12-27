@@ -23,7 +23,8 @@ are named, not hidden.
 
 The SPA talks to the API over same-origin HTTP/WebSocket.
 
-- **Authentication:** single admin, bcrypt password, HttpOnly session cookie.
+- **Authentication:** single admin, bcrypt password, optional second step (TOTP,
+  each code accepted once, plus hashed recovery codes), HttpOnly session cookie.
   No default credentials; first-run is gated by a one-time token printed to the
   container log. Optional trusted-header (forward-auth) SSO, honored only when the
   request's real TCP peer is inside a configured proxy CIDR (evaluated *before*
@@ -40,7 +41,15 @@ The SPA talks to the API over same-origin HTTP/WebSocket.
   an image request.
 - **Brute force:** login/setup are rate-limited per (username, IP) with
   exponential backoff; the unknown-user path still runs bcrypt so timing doesn't
-  leak account existence. Session tokens are stored only as SHA-256 hashes.
+  leak account existence. Wrong second-step codes are also limited per account, so
+  a known password doesn't buy guesses from many addresses. Session tokens are
+  stored only as SHA-256 hashes.
+- **A stolen session** can do everything the admin can, except change how login
+  works: changing the password or two-step login asks for the password again, and
+  the code when it is on. The container shell can be switched off, but a session
+  can switch it back on. That switch limits accidents; it is not a barrier.
+- **After the fact:** changes, logins and shells are written to an activity log. It
+  helps you notice misuse; it can't be trusted against someone with root.
 
 ### App ↔ Docker socket
 

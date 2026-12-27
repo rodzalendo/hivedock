@@ -55,6 +55,7 @@ type operation struct {
 	Error     string   `json:"error,omitempty"`
 	Note      string   `json:"note,omitempty"`      // finished, but worth a mention
 	Undo      bool     `json:"undo,omitempty"`      // this operation restores the previous version
+	AutoUndo  string   `json:"autoUndo,omitempty"`  // why HiveDock started this undo by itself
 	Retryable bool     `json:"retryable,omitempty"` // the compose edits landed, so re-running the action is enough
 	StartedAt string   `json:"startedAt"`
 	EndedAt   string   `json:"endedAt,omitempty"`
@@ -355,12 +356,13 @@ type operationsResponse struct {
 	Operations []operation `json:"operations"`
 	Checking   bool        `json:"checking"` // a registry check is running
 	Undo       []undoPoint `json:"undo"`     // updates that can still be undone
+	AutoUndo   []string    `json:"autoUndo"` // stacks that go back by themselves when an update fails
 }
 
 // listOperations is the browser's source of truth for what is running. It is
 // polled while anything is active, and works the same after a page reload.
 func (a *api) listOperations(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, operationsResponse{Operations: a.ops.list(), Checking: a.checking.Load(), Undo: a.listUndo()})
+	writeJSON(w, http.StatusOK, operationsResponse{Operations: a.ops.list(), Checking: a.checking.Load(), Undo: a.listUndo(), AutoUndo: a.autoUndoStacks()})
 }
 
 // operationLog returns the transcript of a stack's latest operation, so the

@@ -11,6 +11,7 @@ import (
 
 	"github.com/rogalinski/hivedock/internal/agentrpc"
 	"github.com/rogalinski/hivedock/internal/docker"
+	"github.com/rogalinski/hivedock/internal/store"
 )
 
 // containerExec upgrades to a WebSocket and runs an interactive shell INSIDE the
@@ -30,6 +31,10 @@ func (a *api) containerExec(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	shell := r.URL.Query().Get("shell")
+	if !a.shellEnabled() {
+		writeError(w, http.StatusForbidden, "the container shell is turned off in Settings")
+		return
+	}
 
 	if host == "local" {
 		if a.docker == nil {
@@ -57,6 +62,13 @@ func (a *api) containerExec(w http.ResponseWriter, r *http.Request) {
 	}
 	defer conn.Close()
 
+	target := id[:min(12, len(id))]
+	if host != "local" {
+		target = host + ": " + target
+	} else if name := a.docker.ContainerName(r.Context(), id); name != "" {
+		target = name
+	}
+	a.logActivity(store.Activity{User: a.requestUser(r), IP: a.clientIP(r), Action: "shell.open", Target: target})
 	a.logger.Info("container exec session", "host", host, "container", id, "shell", shell, "remote", r.RemoteAddr)
 	if host == "local" {
 		a.runContainerExec(r.Context(), conn, id, docker.ShellCommand(shell))

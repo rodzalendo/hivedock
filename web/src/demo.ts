@@ -2,6 +2,7 @@
 // VITE_DEMO=1 contains this file; it replaces fetch and WebSocket so nothing
 // ever leaves the visitor's browser, and a reload starts over.
 import type {
+  ActivityEntry,
   HomeEntry,
   Operation,
   OperationPhase,
@@ -78,6 +79,17 @@ let checking = false;
 let layout: unknown = { columns: 4, groups: ["Media", "Downloads", "Home", "System"], groupColumns: { Media: 0, Downloads: 1, Home: 2, System: 3 } };
 let ops: Operation[] = [];
 let undo: UndoPoint[] = [];
+let autoUndo: string[] = [];
+let containerShell = true;
+const activity: ActivityEntry[] = [
+  { id: 4, at: ago(9), user: "demo", ip: "192.168.1.20", action: "shell.open", target: "sonarr-sonarr-1" },
+  { id: 3, at: ago(31), user: "demo", ip: "192.168.1.20", action: "file.compose", target: "sonarr" },
+  { id: 2, at: ago(33), user: "demo", ip: "192.168.1.20", action: "login" },
+  { id: 1, at: ago(400), ip: "192.168.1.77", action: "login.failed" },
+];
+function record(action: string, target: string, error?: string, user = "demo") {
+  activity.unshift({ id: activity.length + 1, at: new Date().toISOString(), user, ip: user === "demo" ? "192.168.1.20" : undefined, action, target, error });
+}
 const logs = new Map<string, string[]>();
 
 function updates(): UpdateEntry[] {
@@ -193,6 +205,17 @@ function setImage(stack: string, service: string, image: string) {
 }
 const retag = (image: string, tag: string) => image.replace(/:[^:/]+$/, `:${tag}`);
 
+function goBack(point: UndoPoint, reason?: string) {
+  const op = begin(point.stack, "up", "update", { undo: true, autoUndo: reason, images: point.services.map((s) => s.from) });
+  return run(op, () => {
+    for (const s of point.services) {
+      if (s.from === s.to) fresh.delete(s.from);
+      else setImage(point.stack, s.service, s.from);
+    }
+    undo = undo.filter((u) => u !== point);
+  }, false);
+}
+
 async function applyBatch(list: StackUpdate[]) {
   ops = ops.filter((o) => o.phase !== "ok");
   const queue = list.map((u) => ({ u, op: begin(u.stack, u.pull ? "update" : "up", "update", { images: u.images }) }));
@@ -216,6 +239,10 @@ async function applyBatch(list: StackUpdate[]) {
           else setImage(u.stack, x.service, x.to);
         }
       }, true, u.stack === "grafana"); // one release is broken on purpose, to show Undo
+      if (op.phase === "error" && autoUndo.includes(u.stack)) {
+        record("updates.undo.auto", u.stack, op.error, "HiveDock");
+        await goBack(point, op.error);
+      }
     }
   };
   await Promise.all([worker(), worker()]);
@@ -242,7 +269,20 @@ async function api(path: string, method: string, body: Record<string, unknown>):
     return json(layout);
   }
   if (path === "/api/settings" && method === "GET")
-    return json({ stacksDir: "/opt/stacks", dataDir: "/app/data", checkInterval: "30m", publicHost: "", authMode: "password", updateMode: "full", gitAutoCommit: false, gitWorktree: false, apiTokenSet: false, agentTokenSet: false, managerUrl: "", version: "demo" });
+    return json({ stacksDir: "/opt/stacks", dataDir: "/app/data", checkInterval: "30m", publicHost: "", authMode: "password", updateMode: "full", containerShell, gitAutoCommit: false, gitWorktree: false, apiTokenSet: false, agentTokenSet: false, managerUrl: "", version: "demo" });
+  if (path === "/api/settings" && method === "PUT" && Object.keys(body).join() === "containerShell") {
+    containerShell = !!body.containerShell;
+    record("settings.change", "");
+    return json({});
+  }
+  if (path === "/api/account") return json({ twoFactor: false, recoveryCodes: 0, viaProxy: false });
+  if (path === "/api/activity") return json(activity);
+  if (path === "/api/updates/auto-undo") {
+    autoUndo = autoUndo.filter((s) => s !== body.stack);
+    if (body.enabled) autoUndo.push(String(body.stack));
+    record("updates.autoundo", String(body.stack));
+    return json(null, 204);
+  }
   if (path === "/api/settings/registries" && method === "GET") return json([]);
 
   if (path === "/api/updates") return json(updates());
@@ -261,6 +301,7 @@ async function api(path: string, method: string, body: Record<string, unknown>):
     return json(null, 204);
   }
   if (path === "/api/updates/apply") {
+    record("updates.apply", (body.stacks as StackUpdate[]).map((s) => s.stack).join(", "));
     void applyBatch(body.stacks as StackUpdate[]);
     return json({}, 202);
   }
@@ -272,14 +313,8 @@ async function api(path: string, method: string, body: Record<string, unknown>):
   if (path === "/api/updates/undo") {
     const point = undo.find((u) => u.stack === body.stack);
     if (!point) return unavailable();
-    const op = begin(point.stack, "up", "update", { undo: true, images: point.services.map((s) => s.from) });
-    void run(op, () => {
-      for (const s of point.services) {
-        if (s.from === s.to) fresh.delete(s.from);
-        else setImage(point.stack, s.service, s.from);
-      }
-      undo = undo.filter((u) => u !== point);
-    }, false);
+    record("updates.undo", point.stack);
+    void goBack(point);
     return json({}, 202);
   }
   if (path === "/api/operations") {
@@ -287,7 +322,7 @@ async function api(path: string, method: string, body: Record<string, unknown>):
       ops = ops.filter((o) => !["ok", "error"].includes(o.phase));
       return json(null, 204);
     }
-    return json({ operations: ops, checking, undo });
+    return json({ operations: ops, checking, undo, autoUndo });
   }
   if (path.startsWith("/api/operations/log")) {
     const stack = new URLSearchParams(path.split("?")[1]).get("stack") ?? "";

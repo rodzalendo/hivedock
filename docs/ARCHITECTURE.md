@@ -76,9 +76,11 @@ Daemon down → managed stacks still show, status `unknown`.
 
 `settings` (kv: check interval, home layout blob, admin credentials, session
 tokens, plus the hardening keys — `app_update_mode`, `git_autocommit`,
-`registry_config` JSON, and the SHA-256 of the read-only API token), `service_prefs`
+`registry_config` JSON, `totp` JSON, `container_shell`, `auto_undo` stack list, and
+the SHA-256 of the read-only API token), `service_prefs`
 (`stack,service → {hidden, icon, display_name, url}` — the per-card overrides),
-`image_checks` (cached update-check results) and `image_ignores` (per-image pins).
+`image_checks` (cached update-check results), `image_ignores` (per-image pins) and
+`activity` (who did what, trimmed on insert).
 Secrets in `settings` (session tokens, the API-token and registry passwords) are
 protected by `DATA_DIR` file permissions, not at-rest encryption (THREAT_MODEL.md).
 **Never** stack definitions. Migrations live in `store/migrations/*.sql`, applied
@@ -299,6 +301,15 @@ map of what shipped and where. Trust model and residual risks: `THREAT_MODEL.md`
   the real TCP peer captured by `capturePeer` *before* chi's RealIP rewrites
   `X-Forwarded-For`. `AUTH_DISABLED` is gone (boot-refuses). `server/auth.go`,
   `server/ratelimit.go`.
+- **Two-step login and account.** `server/account.go` + `auth/totp.go` (stdlib, no
+  dependency). The second step runs only after the password matched. State that
+  can't be read is an error, never "off". `hivedock reset-2fa` is the way back in.
+- **Activity log.** One middleware after `requireAuth` records every unsafe request
+  by its route, so a new endpoint is logged even before it gets a name in
+  `activityNames`. Logins, shells and failed operations are added explicitly.
+  `server/activity.go`, `store/activity.go`.
+- **Automatic undo.** Opt-in per stack. After an update fails, `undoIfFailed` starts
+  the ordinary undo as a new operation carrying the reason. `server/undo.go`.
 - **Verified self-update (B).** See §5a. `server/selfupdate.go` + `release.yml`.
 - **Input/output (C).** `stacks.Contained` symlink-resolves every file target and
   confines it to `STACKS_DIR`; stack names are a lowercase allowlist. The CSP has

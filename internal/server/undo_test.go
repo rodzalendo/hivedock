@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -140,5 +141,42 @@ func TestUndoExpires(t *testing.T) {
 	}
 	if _, ok := d.tags["kept"]; ok {
 		t.Error("expired image still kept")
+	}
+}
+
+func TestFailedUpdateGoesBackByItselfOnlyWhenAsked(t *testing.T) {
+	for _, auto := range []bool{false, true} {
+		a, d := updateServer(t, "app")
+		if auto {
+			if err := a.db.SetSetting(autoUndoKey, `["app"]`); err != nil {
+				t.Fatal(err)
+			}
+		}
+		d.tags["nginx:1.0"] = "sha256:old"
+		d.set(ctr("web", "sha256:old", "running", "Up", ""), ctr("worker", "sha256:old", "running", "Up", ""))
+		f := &fakeBackend{Backend: a.local, gate: map[string]chan error{"app": make(chan error, 2)}}
+		f.gate["app"] <- errors.New("port is already allocated") // the update
+		f.gate["app"] <- nil                                     // going back
+		q := queueFor(t, a, stackUpdate{Stack: "app", Images: []string{"nginx:1.0"}, Edits: []updateEdit{
+			{Service: "web", Tag: "1.1", Sha256: sha256hex([]byte(twoServices))},
+		}})
+		a.runUpdateQueue(f, []queuedUpdate{q})
+		eventually(t, "settled", func() bool {
+			o, _, _ := a.ops.get("local", "app")
+			return !a.runner.Running(lockKey("local", "app")) && o.finished() && (!auto || o.Undo)
+		})
+		o, _, _ := a.ops.get("local", "app")
+		if !auto {
+			if o.Phase != phaseError || o.Undo || !strings.Contains(readCompose(t, a), "nginx:1.1") {
+				t.Errorf("without the setting nothing may change by itself: %+v", o)
+			}
+			continue
+		}
+		if o.Phase != phaseOK || !strings.Contains(o.AutoUndo, "manifest unknown") {
+			t.Errorf("auto undo = %+v, want finished with the reason", o)
+		}
+		if got := readCompose(t, a); got != twoServices {
+			t.Errorf("compose file after going back = %q", got)
+		}
 	}
 }

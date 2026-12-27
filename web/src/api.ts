@@ -256,9 +256,58 @@ export async function setupAdmin(
 export async function login(
   username: string,
   password: string,
-): Promise<void> {
-  await mutate("/api/auth/login", "POST", { username, password });
+  code = "",
+): Promise<{ needCode: boolean }> {
+  // Not mutate(): a 401 here is an answer to the form, not an expired session.
+  const res = await fetch("/api/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username, password, code }),
+  });
+  if (res.ok) return { needCode: false };
+  const body = (await res.json().catch(() => ({}))) as { error?: string; needCode?: boolean };
+  if (body.needCode && !code) return { needCode: true };
+  throw new Error(body.error ?? `${res.status} ${res.statusText}`);
 }
+
+// ---- Account & activity ----
+
+export interface Account {
+  twoFactor: boolean;
+  recoveryCodes: number; // unused ones left
+  viaProxy: boolean;
+}
+
+export const fetchAccount = () => getJSON<Account>("/api/account");
+
+export async function changePassword(password: string, newPassword: string, code: string) {
+  await mutate("/api/account/password", "POST", { password, newPassword, code });
+}
+
+export async function start2FA(password: string): Promise<{ secret: string; uri: string }> {
+  return (await mutate("/api/account/2fa/start", "POST", { password })).json();
+}
+
+export async function enable2FA(code: string): Promise<string[]> {
+  const res = await mutate("/api/account/2fa/enable", "POST", { code });
+  return ((await res.json()) as { recoveryCodes: string[] }).recoveryCodes;
+}
+
+export async function disable2FA(password: string, code: string) {
+  await mutate("/api/account/2fa/disable", "POST", { password, code });
+}
+
+export interface ActivityEntry {
+  id: number;
+  at: string;
+  user?: string;
+  ip?: string;
+  action: string;
+  target?: string;
+  error?: string;
+}
+
+export const fetchActivity = () => getJSON<ActivityEntry[]>("/api/activity");
 
 export async function logout(): Promise<void> {
   await mutate("/api/auth/logout", "POST");
@@ -570,6 +619,11 @@ export async function undoUpdate(stack: string): Promise<void> {
   await mutate("/api/updates/undo", "POST", { stack });
 }
 
+// setAutoUndo lets a stack go back to its old version when an update breaks it.
+export async function setAutoUndo(stack: string, enabled: boolean): Promise<void> {
+  await mutate("/api/updates/auto-undo", "PUT", { stack, enabled });
+}
+
 // ---- Operations ----
 
 export type OperationPhase =
@@ -594,6 +648,7 @@ export interface Operation {
   error?: string;
   note?: string;
   undo?: boolean; // this operation restores the previous version
+  autoUndo?: string; // why HiveDock started this undo by itself
   retryable?: boolean;
   startedAt: string;
   endedAt?: string;
@@ -607,7 +662,7 @@ export interface UndoPoint {
 }
 
 export const fetchOperations = () =>
-  getJSON<{ operations: Operation[]; checking: boolean; undo?: UndoPoint[] }>("/api/operations");
+  getJSON<{ operations: Operation[]; checking: boolean; undo?: UndoPoint[]; autoUndo?: string[] }>("/api/operations");
 
 export const fetchOperationLog = (host: string, stack: string) =>
   getJSON<{ id: string; lines: string[] }>(
@@ -655,6 +710,7 @@ export interface Settings {
   publicHost: string;
   authMode: string;
   updateMode: UpdateMode;
+  containerShell: boolean; // opening a shell in a container is allowed
   gitAutoCommit: boolean; // §5.4 local audit trail of stack changes
   gitWorktree: boolean; // whether STACKS_DIR is a git repo (else offer to init)
   gitRemote?: string; // origin URL when STACKS_DIR tracks a remote (enables Pull)
@@ -674,6 +730,7 @@ export const fetchSettings = () => getJSON<Settings>("/api/settings");
 export async function saveSettings(patch: {
   checkInterval?: string;
   updateMode?: UpdateMode;
+  containerShell?: boolean;
   gitAutoCommit?: boolean;
 }): Promise<Settings> {
   const res = await mutate("/api/settings", "PUT", patch);

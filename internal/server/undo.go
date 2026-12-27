@@ -14,6 +14,7 @@ import (
 	"github.com/rogalinski/hivedock/internal/compose"
 	"github.com/rogalinski/hivedock/internal/docker"
 	"github.com/rogalinski/hivedock/internal/hostops"
+	"github.com/rogalinski/hivedock/internal/store"
 )
 
 // Safe updates: before a stack is updated, the exact images its services run are
@@ -188,6 +189,7 @@ func (a *api) undoUpdate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid body: stack is required")
 		return
 	}
+	setActivityTarget(r, body.Stack)
 	p, ok := a.undoPoints()[body.Stack]
 	if !ok || a.images == nil {
 		writeError(w, http.StatusConflict, "there is no previous version to go back to")
@@ -215,6 +217,91 @@ func (a *api) undoUpdate(w http.ResponseWriter, r *http.Request) {
 	})
 	go a.runUndo(a.local, p, id, release)
 	writeJSON(w, http.StatusAccepted, map[string]string{"id": id})
+}
+
+// autoUndoKey holds the stacks that go back by themselves. Off unless chosen per
+// stack, because going back can't restore a database the new version converted.
+const autoUndoKey = "auto_undo"
+
+func (a *api) autoUndoStacks() []string {
+	out := []string{}
+	if a.db == nil {
+		return out
+	}
+	raw, ok, err := a.db.GetSetting(autoUndoKey)
+	if err == nil && ok {
+		err = json.Unmarshal([]byte(raw), &out)
+	}
+	if err != nil {
+		a.logger.Warn("auto-undo: read setting", "err", err)
+		return []string{}
+	}
+	return out
+}
+
+func (a *api) setAutoUndo(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Stack   string `json:"stack"`
+		Enabled bool   `json:"enabled"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Stack == "" {
+		writeError(w, http.StatusBadRequest, "invalid body: stack is required")
+		return
+	}
+	setActivityTarget(r, body.Stack)
+	if _, err := a.managedStack(r.Context(), a.local, body.Stack); err != nil {
+		a.httpError(w, err)
+		return
+	}
+	a.undoMu.Lock()
+	defer a.undoMu.Unlock()
+	list := slices.DeleteFunc(a.autoUndoStacks(), func(s string) bool { return s == body.Stack })
+	if body.Enabled {
+		list = append(list, body.Stack)
+	}
+	sort.Strings(list)
+	b, err := json.Marshal(list)
+	if err == nil && a.db == nil {
+		err = errors.New("store unavailable")
+	}
+	if err == nil {
+		err = a.db.SetSetting(autoUndoKey, string(b))
+	}
+	if err != nil {
+		a.logger.Error("auto-undo: save setting", "err", err)
+		writeError(w, http.StatusInternalServerError, "failed to save the setting")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// undoIfFailed puts the old version back when update id left stack broken and
+// the user asked for that. The new operation carries the reason, so the page
+// never shows a rolled-back update as a successful one.
+func (a *api) undoIfFailed(be hostops.Backend, stack, id string) {
+	if a.images == nil || !slices.Contains(a.autoUndoStacks(), stack) {
+		return
+	}
+	o, _, ok := a.ops.get("local", stack)
+	if !ok || o.ID != id || o.Phase != phaseError {
+		return
+	}
+	p, ok := a.undoPoints()[stack]
+	if !ok {
+		return
+	}
+	release, ok := a.runner.Start(lockKey("local", stack))
+	if !ok {
+		return // someone is already working on this stack; leave it to them
+	}
+	undoID := newOpID()
+	a.ops.begin(operation{
+		ID: undoID, Host: "local", Stack: stack, Action: string(compose.ActionUp), Kind: kindUpdate,
+		Undo: true, AutoUndo: o.Error, Images: o.Images, Phase: phaseRestarting,
+	})
+	a.logger.Warn("update failed; going back to the previous version", "stack", stack, "reason", o.Error)
+	a.logActivity(store.Activity{User: "HiveDock", Action: "updates.undo.auto", Target: stack, Error: o.Error})
+	a.runUndo(be, p, undoID, release)
 }
 
 func (a *api) runUndo(be hostops.Backend, p undoPoint, id string, release func()) {

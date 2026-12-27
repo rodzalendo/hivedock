@@ -34,6 +34,7 @@ func (a *api) createStack(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	setActivityTarget(r, strings.TrimSpace(body.Name))
 	ref, err := be.CreateStack(r.Context(), strings.TrimSpace(body.Name), body.Compose)
 	if err != nil {
 		a.httpError(w, err)

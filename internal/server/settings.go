@@ -15,21 +15,22 @@ const (
 )
 
 type settingsResponse struct {
-	StacksDir     string `json:"stacksDir"`
-	DataDir       string `json:"dataDir"`
-	CheckInterval string `json:"checkInterval"` // human duration, or "disabled"
-	PublicHost    string `json:"publicHost"`
-	AuthMode      string `json:"authMode"`            // "password" | "trusted header (forward auth)"
-	UpdateMode    string `json:"updateMode"`          // full | check-only | off (§3.4)
-	GitAutoCommit bool   `json:"gitAutoCommit"`       // §5.4 local audit trail
-	GitWorktree   bool   `json:"gitWorktree"`         // whether STACKS_DIR is a git repo (drives the "initialize" UI)
-	GitRemote     string `json:"gitRemote,omitempty"` // origin URL, when STACKS_DIR tracks one (drives "Pull from git")
-	GitBranch     string `json:"gitBranch,omitempty"`
-	GitCommit     string `json:"gitCommit,omitempty"`
-	APITokenSet   bool   `json:"apiTokenSet"`   // whether a read-only API token exists (§6.5)
-	AgentTokenSet bool   `json:"agentTokenSet"` // whether agent enrollment is enabled (docs/MULTIHOST.md)
-	ManagerURL    string `json:"managerUrl"`    // suggested --manager URL for the enrollment command
-	Version       string `json:"version"`
+	StacksDir      string `json:"stacksDir"`
+	DataDir        string `json:"dataDir"`
+	CheckInterval  string `json:"checkInterval"` // human duration, or "disabled"
+	PublicHost     string `json:"publicHost"`
+	AuthMode       string `json:"authMode"`      // "password" | "trusted header (forward auth)"
+	UpdateMode     string `json:"updateMode"`    // full | check-only | off (§3.4)
+	GitAutoCommit  bool   `json:"gitAutoCommit"` // §5.4 local audit trail
+	ContainerShell bool   `json:"containerShell"`
+	GitWorktree    bool   `json:"gitWorktree"`         // whether STACKS_DIR is a git repo (drives the "initialize" UI)
+	GitRemote      string `json:"gitRemote,omitempty"` // origin URL, when STACKS_DIR tracks one (drives "Pull from git")
+	GitBranch      string `json:"gitBranch,omitempty"`
+	GitCommit      string `json:"gitCommit,omitempty"`
+	APITokenSet    bool   `json:"apiTokenSet"`   // whether a read-only API token exists (§6.5)
+	AgentTokenSet  bool   `json:"agentTokenSet"` // whether agent enrollment is enabled (docs/MULTIHOST.md)
+	ManagerURL     string `json:"managerUrl"`    // suggested --manager URL for the enrollment command
+	Version        string `json:"version"`
 }
 
 // gitAutoCommitEnabled reports whether §5.4 git auto-commit is on.
@@ -81,21 +82,22 @@ func (a *api) settings(w http.ResponseWriter, r *http.Request) {
 	}
 	gitRemote, gitBranch, gitCommit, _ := stacks.GitRemote(a.cfg.StacksDir)
 	writeJSON(w, http.StatusOK, settingsResponse{
-		StacksDir:     a.cfg.StacksDir,
-		DataDir:       a.cfg.DataDir,
-		CheckInterval: interval,
-		PublicHost:    a.cfg.PublicHost,
-		AuthMode:      authMode,
-		UpdateMode:    a.appUpdateMode(),
-		GitAutoCommit: a.gitAutoCommitEnabled(),
-		GitWorktree:   stacks.IsGitWorktree(a.cfg.StacksDir),
-		GitRemote:     gitRemote,
-		GitBranch:     gitBranch,
-		GitCommit:     gitCommit,
-		APITokenSet:   a.apiTokenExists(),
-		AgentTokenSet: a.agentTokenConfigured(),
-		ManagerURL:    a.suggestedManagerURL(r),
-		Version:       version,
+		StacksDir:      a.cfg.StacksDir,
+		DataDir:        a.cfg.DataDir,
+		CheckInterval:  interval,
+		PublicHost:     a.cfg.PublicHost,
+		AuthMode:       authMode,
+		UpdateMode:     a.appUpdateMode(),
+		GitAutoCommit:  a.gitAutoCommitEnabled(),
+		ContainerShell: a.shellEnabled(),
+		GitWorktree:    stacks.IsGitWorktree(a.cfg.StacksDir),
+		GitRemote:      gitRemote,
+		GitBranch:      gitBranch,
+		GitCommit:      gitCommit,
+		APITokenSet:    a.apiTokenExists(),
+		AgentTokenSet:  a.agentTokenConfigured(),
+		ManagerURL:     a.suggestedManagerURL(r),
+		Version:        version,
 	})
 }
 
@@ -175,9 +177,10 @@ func (a *api) updateSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		CheckInterval *string `json:"checkInterval"` // "off", or a Go duration >= 5m; "" reverts to env
-		UpdateMode    *string `json:"updateMode"`    // full | check-only | off (§3.4)
-		GitAutoCommit *bool   `json:"gitAutoCommit"` // §5.4 local audit trail
+		CheckInterval  *string `json:"checkInterval"`  // "off", or a Go duration >= 5m; "" reverts to env
+		UpdateMode     *string `json:"updateMode"`     // full | check-only | off (§3.4)
+		GitAutoCommit  *bool   `json:"gitAutoCommit"`  // §5.4 local audit trail
+		ContainerShell *bool   `json:"containerShell"` // allow opening a shell in containers
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid request body")
@@ -195,6 +198,17 @@ func (a *api) updateSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		if err := a.db.SetSetting(settingGitAutoCommit, val); err != nil {
 			a.logger.Error("settings: set git auto-commit", "err", err)
+			writeError(w, http.StatusInternalServerError, "failed to save settings")
+			return
+		}
+	}
+	if body.ContainerShell != nil {
+		val := "0"
+		if *body.ContainerShell {
+			val = "1"
+		}
+		if err := a.db.SetSetting(settingShell, val); err != nil {
+			a.logger.Error("settings: set container shell", "err", err)
 			writeError(w, http.StatusInternalServerError, "failed to save settings")
 			return
 		}

@@ -11,8 +11,13 @@ export const isActive = (o: Operation) =>
 export const isFailed = (o: Operation) =>
   o.phase === "error" || o.phase === "interrupted";
 
+// wentBack: the update failed and HiveDock put the old version back. The app is
+// fine, but this must never read as "updated".
+export const wentBack = (o: Operation) => o.phase === "ok" && !!o.autoUndo;
+
 const NONE: Operation[] = [];
 const NO_UNDO: UndoPoint[] = [];
+const NO_STACKS: string[] = [];
 
 export function useOperations() {
   const { data, dataUpdatedAt } = useQuery({
@@ -26,6 +31,7 @@ export function useOperations() {
   return {
     operations: data?.operations ?? NONE,
     undo: data?.undo ?? NO_UNDO,
+    autoUndo: data?.autoUndo ?? NO_STACKS,
     checking: data?.checking ?? false,
     loaded: !!data,
     fetchedAt: dataUpdatedAt,

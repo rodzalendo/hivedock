@@ -12,6 +12,7 @@ import (
 	"github.com/rogalinski/hivedock/internal/compose"
 	"github.com/rogalinski/hivedock/internal/events"
 	"github.com/rogalinski/hivedock/internal/hostops"
+	"github.com/rogalinski/hivedock/internal/store"
 )
 
 // runStackAction triggers a mutating compose operation (up/down/restart/pull/
@@ -160,6 +161,11 @@ func (a *api) executeDeploy(host string, be hostops.Backend, name, action, servi
 	end := map[string]any{"id": opID, "host": host, "stack": name, "action": action, "service": service, "ok": err == nil}
 	if err != nil {
 		end["error"] = err.Error()
+		target := name
+		if host != "local" {
+			target = host + ": " + name
+		}
+		a.logActivity(store.Activity{User: "HiveDock", Action: "deploy.failed", Target: target, Error: err.Error()})
 		a.logger.Warn("deploy failed", "host", host, "stack", name, "action", action, "id", opID, "err", err)
 	} else {
 		a.logger.Info("deploy ok", "host", host, "stack", name, "action", action, "id", opID)

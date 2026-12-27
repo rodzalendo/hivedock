@@ -18,6 +18,7 @@ import {
   type UpdateMode,
 } from "../api";
 import { SpinnerIcon } from "../components/icons";
+import { AccountSection, ActivitySection, ShellSection } from "../components/SecuritySettings";
 import { HelpTip } from "../components/ui";
 import { THEMES, getStoredTheme, setTheme, type ThemeId } from "../theme";
 import { useI18n, LANGUAGES, type Lang } from "../i18n";
@@ -54,9 +55,12 @@ export default function Settings() {
           <LanguageSection />
           <IntervalSection current={data.checkInterval} onSaved={refetch} />
           <UpdateModeSection current={data.updateMode} onSaved={refetch} />
+          <ActivitySection />
         </div>
 
         <div className="space-y-6">
+          <AccountSection />
+          <ShellSection enabled={data.containerShell} onSaved={refetch} />
           <RegistriesSection />
           <ApiTokenSection tokenSet={data.apiTokenSet} onChanged={refetch} />
           <HostsSection

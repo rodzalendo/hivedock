@@ -22,8 +22,9 @@ merge (update both together, per house rules). `docs/PRD.md` non-goals still bin
 > §2.4 login rate limiting per (user, ip) with exponential backoff, SHA-256
 > session-token storage, 7d idle / 30d absolute expiry, rotation on login, and a
 > fail2ban filter in `SECURITY.md`. Migration 0008 clears old sessions (re-login
-> once). Session-invalidate-on-password-change is wired (`DeleteAllSessions`) but
-> there is no password-change endpoint yet. Remaining Phase-A polish: copy-paste
+> once). Password change (which ends every
+> other session), built-in TOTP, an activity log and a container-shell switch
+> followed in 1.3.6. Remaining Phase-A polish: copy-paste
 > proxy snippets and a "disable password login" toggle (§2.2/§2.4 nice-to-haves).
 >
 > **Landed (Phase B — supply chain):** §3 complete. Releases are cosign-signed
@@ -66,8 +67,8 @@ In: auth model rework, supply-chain verification for self-update, an input/outpu
 hardening pass, file-trust guarantees, registry resilience, repo hygiene, and the
 disclosure documents (`SECURITY.md`, `THREAT_MODEL.md`, README security section).
 
-Out, unchanged from PRD non-goals: multi-user/RBAC, built-in TOTP (forward auth is
-the answer), webhook notifications (stays removed), secret encryption at rest beyond
+Out, unchanged from PRD non-goals: multi-user/RBAC (built-in TOTP was out too, and
+was added in 1.3.6 because most installs have no forward auth), webhook notifications (stays removed), secret encryption at rest beyond
 file permissions, `.env` masking in the editor (parking lot). Multi-file stack
 support (`compose.override.yaml`, `include:`) is a functional roadmap item and not
 part of this plan.

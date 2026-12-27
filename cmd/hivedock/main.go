@@ -45,6 +45,11 @@ func main() {
 
 	cfg := config.Load()
 
+	// `docker exec hivedock hivedock reset-2fa`: the way back in without the phone.
+	if len(os.Args) > 1 && os.Args[1] == "reset-2fa" {
+		os.Exit(runReset2FA(cfg.DataDir))
+	}
+
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: cfg.LogLevel}))
 	slog.SetDefault(logger)
 
@@ -67,6 +72,20 @@ func main() {
 		logger.Error("fatal", "err", err)
 		os.Exit(1)
 	}
+}
+
+func runReset2FA(dataDir string) int {
+	db, err := store.Open(dataDir)
+	if err == nil {
+		defer db.Close()
+		err = server.ResetTwoFactor(db)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "could not turn off two-step login:", err)
+		return 1
+	}
+	fmt.Println("Two-step login is off and every browser was logged out. Log in with your password.")
+	return 0
 }
 
 func run(cfg config.Config, logger *slog.Logger) error {

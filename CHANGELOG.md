@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.3.6
+
+### Your apps can heal themselves
+
+- **Automatic undo.** Tick "If an update breaks this app, go back to the old version" on a stack. If the app crashes or fails its health check right after an update, HiveDock puts the old version back and tells you why. It's off by default, because data isn't restored: leave it off for apps that convert their database, unless you have backups.
+
+### A safer login
+
+- **Two-step login** with any authenticator app, plus recovery codes in case you lose your phone. Turn it on under Settings → Login.
+- **Change your password** in Settings. Every other browser is logged out.
+- **Activity log.** See who logged in, changed something, or opened a shell, and when. Failed logins are listed too.
+- **Turn off the container shell** if you never use it.
+
+Locked out? Run `docker exec hivedock hivedock reset-2fa` on the server, then log in with your password.
+
 ## 1.3.5
 
 A security release. Updating is recommended.
