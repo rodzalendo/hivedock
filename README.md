@@ -4,10 +4,10 @@
 
 <h1 align="center">HiveDock</h1>
 
-<p align="center"><b>A dashboard that builds itself, and updates you can trust.</b></p>
+<p align="center"><b>The Docker Compose manager with an undo button.</b></p>
 
 <p align="center">
-  Manage your Docker Compose stacks, open your apps, and update them with a way back.<br/>
+  Update your apps without fear, and get a dashboard that builds itself.<br/>
   One container. Your compose files stay plain files on your disk.
 </p>
 
