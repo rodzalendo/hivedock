@@ -106,12 +106,18 @@ export default function Updates() {
   // digest updates apply as a pull-always redeploy (same tag, moved digest).
   // Both are actionable and selectable — "Update all" covers the two together.
   const applicableSemver = useMemo(
-    () => available.filter((e) => e.kind === "semver" && e.candidate),
+    () => available.filter((e) => e.kind === "semver" && e.candidate && literalUses(e).length > 0),
     [available],
   );
+  // A pull refreshes the whole stack. Where that would also move an app whose
+  // version is set in .env, it needs its own review and stays out of the batch.
+  const envMoving = useMemo(
+    () => new Set(entries.filter((e) => usesEnv(e) && tagMoved(e)).flatMap(stacksOf)),
+    [entries],
+  );
   const applicableDigest = useMemo(
-    () => available.filter((e) => e.kind === "digest"),
-    [available],
+    () => available.filter((e) => e.kind === "digest" && !stacksOf(e).some((s) => envMoving.has(s))),
+    [available, envMoving],
   );
   const actionable = useMemo(
     () => [...applicableSemver, ...applicableDigest],
@@ -180,6 +186,10 @@ export default function Updates() {
 
   function applyDigest(e: UpdateEntry) {
     if (submitting) return;
+    if (stacksOf(e).some((s) => envMoving.has(s))) {
+      void reviewMany([e]);
+      return;
+    }
     void submit(planStacks([], [{ image: e.image, stacks: stacksOf(e) }]));
   }
 
@@ -188,14 +198,16 @@ export default function Updates() {
   // and open the review modal (§5.2). Nothing touches disk until the user
   // confirms.
   async function reviewMany(list: UpdateEntry[]) {
-    const semverTargets = list.filter((e) => e.kind === "semver" && e.candidate);
-    const digestTargets = list.filter((e) => e.kind === "digest");
+    const semverTargets = list.filter(
+      (e) => e.kind === "semver" && e.candidate && literalUses(e).length > 0,
+    );
+    const digestTargets = list.filter((e) => !semverTargets.includes(e) && tagMoved(e));
     if ((semverTargets.length === 0 && digestTargets.length === 0) || submitting) return;
     setNote(null);
     try {
       const edits: PlannedEdit[] = [];
       for (const e of semverTargets) {
-        for (const u of e.usedBy) {
+        for (const u of literalUses(e)) {
           const p = await previewUpdate(u.stack, u.service, e.candidate!);
           if (p.changed && p.diff) {
             edits.push({
@@ -213,6 +225,14 @@ export default function Updates() {
         image: e.image,
         stacks: stacksOf(e),
       }));
+      // Everything else the pull will move in those stacks belongs in the review.
+      const pulled = new Set(digests.flatMap((d) => d.stacks));
+      for (const e of entries) {
+        const stacks = stacksOf(e).filter((s) => pulled.has(s));
+        if (tagMoved(e) && stacks.length > 0 && !digests.some((d) => d.image === e.image)) {
+          digests.push({ image: e.image, stacks });
+        }
+      }
       if (edits.length === 0 && digests.length === 0) {
         setNote(t("updates.alreadyAtTarget"));
         return;
@@ -376,16 +396,14 @@ export default function Updates() {
                 open={expanded.has(e.image)}
                 onToggle={() => toggle(e.image)}
                 onApply={
-                  e.kind === "semver" && e.candidate
+                  e.kind === "semver" && e.candidate && literalUses(e).length > 0
                     ? () => reviewMany([e])
-                    : e.kind === "digest"
+                    : tagMoved(e)
                       ? () => applyDigest(e)
                       : undefined
                 }
                 op={operationFor(e, updateOps)}
-                selectable={
-                  (e.kind === "semver" && !!e.candidate) || e.kind === "digest"
-                }
+                selectable={actionable.includes(e)}
                 checked={selected.has(e.image)}
                 onCheck={() => toggleSelect(e.image)}
                 onIgnore={() => toggleIgnore(e)}
@@ -533,6 +551,24 @@ function writeFlag(key: string, on: boolean) {
 
 const stacksOf = (e: UpdateEntry) => [...new Set(e.usedBy.map((u) => u.stack))];
 
+// Uses whose version is written in the compose file, so HiveDock may change it.
+// The rest take it from .env, which only the user edits.
+const literalUses = (e: UpdateEntry) => e.usedBy.filter((u) => !u.template);
+const usesEnv = (e: UpdateEntry) => e.usedBy.some((u) => u.template);
+
+// tagMoved: the same tag now points at a newer build, so pulling is enough.
+const tagMoved = (e: UpdateEntry) =>
+  e.hasUpdate &&
+  (e.kind === "digest" ||
+    (!!e.currentDigest && !!e.latestDigest && e.currentDigest !== e.latestDigest));
+
+// envVariable names the variable that holds the whole tag, or null when the tag
+// is only partly a variable and the exact line can't be given.
+function envVariable(template: string): string | null {
+  const m = /:\$(?:\{(\w+)[^{}]*\}|(\w+))$/.exec(template);
+  return m ? (m[1] ?? m[2]) : null;
+}
+
 // planStacks regroups reviewed changes per stack, so each stack is edited and
 // redeployed exactly once however many of its images move.
 function planStacks(edits: PlannedEdit[], digests: DigestPlan[]): StackUpdate[] {
@@ -653,7 +689,7 @@ function UpdateRow({
             disabled={disabled}
             className="flex shrink-0 items-center gap-1.5 rounded-lg bg-hive-500 px-2.5 py-1 text-xs font-medium text-zinc-950 transition hover:bg-hive-400 disabled:opacity-60"
           >
-            {entry.kind === "digest"
+            {entry.kind === "digest" || literalUses(entry).length === 0
               ? t("updates.pullRedeploy")
               : t("updates.updateRedeploy")}
           </button>
@@ -672,6 +708,7 @@ function UpdateRow({
         )}
       </div>
 
+      {entry.hasUpdate && !entry.ignored && usesEnv(entry) && <EnvNote entry={entry} />}
       {open && (
         <div className="space-y-2 border-t border-zinc-800 px-4 py-3 text-xs text-zinc-400">
           <div>
@@ -712,6 +749,48 @@ function UpdateRow({
   );
 }
 
+// EnvNote says how to update an app whose version is set in .env.
+function EnvNote({ entry }: { entry: UpdateEntry }) {
+  const { t } = useI18n();
+  const stacks = new Map(
+    entry.usedBy.flatMap((u) => (u.template ? [[u.stack, u.template] as const] : [])),
+  );
+  const tag = entry.current || "latest";
+  return (
+    <div className="space-y-2 border-t border-zinc-800 px-4 py-3 text-xs text-zinc-400">
+      {tagMoved(entry) && (
+        <p>{t(/^v?\d/.test(tag) ? "updates.env.moved" : "updates.env.floating", { tag })}</p>
+      )}
+      {entry.kind === "semver" &&
+        entry.candidate &&
+        [...stacks].map(([stack, template]) => {
+          const name = envVariable(template);
+          return (
+            <div key={stack} className="space-y-1.5">
+              <p>
+                {name
+                  ? t("updates.env.setLine", { stack, version: entry.candidate! })
+                  : t("updates.env.setVersion", { stack, version: entry.candidate! })}
+              </p>
+              {name && (
+                <code className="block w-fit max-w-full select-all break-all rounded border border-zinc-800 bg-zinc-950 px-2 py-1 font-mono text-zinc-200">
+                  {name}={entry.candidate}
+                </code>
+              )}
+              <a
+                href={`#/stacks/${encodeURIComponent(stack)}`}
+                className="inline-block text-accent-500 hover:underline"
+              >
+                {t("updates.env.open", { stack })}
+              </a>
+            </div>
+          );
+        })}
+      {entry.diff === "major" && <p className="text-amber-400">{t("updates.env.major")}</p>}
+    </div>
+  );
+}
+
 // timeAgo renders a compact relative time ("just now", "12m ago", "3h ago"),
 // localized via the passed t().
 
@@ -726,10 +805,13 @@ function usageLabel(usedBy: UpdateEntry["usedBy"]): string {
 
 function StatusChip({ entry }: { entry: UpdateEntry }) {
   const { t } = useI18n();
-  // An unresolved env-var tag (e.g. redis:${REDIS_TAG}) can't be version-checked.
-  if (entry.kind === "unsupported" && /\$[{(]/.test(entry.image)) {
+  // Compose couldn't fill in the variable, so there is no version to check.
+  if (entry.kind === "unsupported" && entry.image.includes("$")) {
     return (
-      <span className="rounded bg-zinc-700/40 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-zinc-400">
+      <span
+        title={t("updates.env.unresolved")}
+        className="rounded bg-zinc-700/40 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-zinc-400"
+      >
         {t("updates.chip.envManaged")}
       </span>
     );

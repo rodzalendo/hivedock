@@ -196,3 +196,28 @@ func TestCheckAllPreservesOrder(t *testing.T) {
 		t.Errorf("a should update, b should not: %+v", res)
 	}
 }
+
+func TestPartialVersionNoticesMovedTag(t *testing.T) {
+	const old, moved = "sha256:old", "sha256:new"
+	cases := []struct {
+		name, image, remote string
+		tags                []string
+		kind, candidate     string
+		update, digests     bool
+	}{
+		{"moved, no newer line", "app:v3", moved, []string{"v3"}, KindDigest, "", true, true},
+		{"moved, newer line too", "app:v3", moved, []string{"v3", "v4"}, KindSemver, "v4", true, true},
+		{"not moved", "app:v3", old, []string{"v3"}, KindUpToDate, "", false, true},
+		{"exact release is never compared", "app:v3.4.3", moved, []string{"v3.4.3"}, KindUpToDate, "", false, false},
+		{"digest-pinned is never compared", "app:v3@sha256:0000000000000000000000000000000000000000000000000000000000000000", moved, []string{"v3"}, KindUpToDate, "", false, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			reg := &fakeReg{tags: map[string][]string{"library/app": tc.tags}, digests: map[string]string{"library/app": tc.remote}}
+			res := NewChecker(reg, &fakeLocal{d: map[string]string{tc.image: old}}, nil).CheckImage(context.Background(), tc.image)
+			if res.Kind != tc.kind || res.HasUpdate != tc.update || res.Candidate != tc.candidate || (res.LatestDigest != "") != tc.digests {
+				t.Errorf("got %+v", res)
+			}
+		})
+	}
+}

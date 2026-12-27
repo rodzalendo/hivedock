@@ -223,13 +223,23 @@ func (c *Client) fetchManifest(ctx context.Context, ref Ref, reference string) (
 }
 
 // Tags lists all tags for ref's repository, following v2 Link-header pagination.
+//
+// Pages are large because some projects publish a tag per commit: Immich has
+// over 35,000, which took minutes at 100 per page. A registry that rejects the
+// size gets asked again with a small one.
 func (c *Client) Tags(ctx context.Context, ref Ref) ([]string, error) {
-	next := fmt.Sprintf("https://%s/v2/%s/tags/list?n=100", ref.Registry, ref.Repo)
+	first := fmt.Sprintf("https://%s/v2/%s/tags/list?n=", ref.Registry, ref.Repo)
+	next := first + "1000"
 	var all []string
 	for next != "" {
 		resp, err := c.doAuthed(ctx, http.MethodGet, ref, next, "application/json")
 		if err != nil {
 			return nil, err
+		}
+		if resp.StatusCode == http.StatusBadRequest && next == first+"1000" {
+			resp.Body.Close()
+			next = first + "100"
+			continue
 		}
 		if resp.StatusCode != http.StatusOK {
 			resp.Body.Close()

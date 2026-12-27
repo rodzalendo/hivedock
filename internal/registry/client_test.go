@@ -184,6 +184,20 @@ func TestTagsPagination(t *testing.T) {
 	}
 }
 
+func TestTagsFallsBackToSmallPages(t *testing.T) {
+	rt := &mockRT{fn: func(r *http.Request) *http.Response {
+		if r.URL.Query().Get("n") != "100" {
+			return mockResponse(400, nil, `{"errors":[{"code":"PAGINATION_NUMBER_INVALID"}]}`)
+		}
+		return mockResponse(200, nil, `{"tags":["1.0"]}`)
+	}}
+	ref, _ := ParseImageRef("nginx")
+	tags, err := testClient(rt).Tags(context.Background(), ref)
+	if err != nil || len(tags) != 1 {
+		t.Fatalf("tags = %v, err = %v", tags, err)
+	}
+}
+
 func TestBackoffOn429(t *testing.T) {
 	var calls int32
 	rt := &mockRT{fn: func(r *http.Request) *http.Response {

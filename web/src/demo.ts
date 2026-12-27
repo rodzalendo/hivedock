@@ -31,15 +31,18 @@ const apps: App[] = [
 
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 const files = new Map<string, string>();
+// Immich keeps its version in .env, like the real one does.
+const template = (image: string) =>
+  image.startsWith("ghcr.io/immich-app/") ? image.replace(/:[^:/]+$/, ":${IMMICH_VERSION:-release}") : undefined;
 const compose = (a: App) =>
   "services:\n" +
   a.services
-    .map(([name, image], i) => `  ${name}:\n    image: ${image}\n    restart: unless-stopped\n` + (i ? "" : `    ports:\n      - "${a.port}:${a.port}"\n    volumes:\n      - ./data:/data  # keep me\n`))
+    .map(([name, image], i) => `  ${name}:\n    image: ${template(image) ?? image}\n    restart: unless-stopped\n` + (i ? "" : `    ports:\n      - "${a.port}:${a.port}"\n    volumes:\n      - ./data:/data  # keep me\n`))
     .join("");
 
 const stacks: Stack[] = apps.map((a) => {
   files.set(`${a.stack}/compose`, compose(a));
-  files.set(`${a.stack}/env`, "TZ=Europe/Warsaw\nPUID=1000\nPGID=1000\n");
+  files.set(`${a.stack}/env`, (a.stack === "immich" ? "IMMICH_VERSION=v1.121.0\n" : "") + "TZ=Europe/Warsaw\nPUID=1000\nPGID=1000\n");
   const stopped = a.stack === "gitea";
   return {
     name: a.stack,
@@ -102,7 +105,7 @@ function updates(): UpdateEntry[] {
         image: v.image, kind: c?.kind ?? "uptodate", hasUpdate: !!c, current: v.image.split(":").pop(),
         candidate: c?.candidate, diff: c?.diff, checkedAt, ignored: ignored.has(v.image), usedBy: [],
       };
-      row.usedBy.push({ stack: s.name, service: v.name });
+      row.usedBy.push({ stack: s.name, service: v.name, template: template(v.image) });
       rows.set(v.image, row);
     }
   }
@@ -340,6 +343,8 @@ async function api(path: string, method: string, body: Record<string, unknown>):
     if (rest === "compose" || rest === "env") {
       const key = `${s.name}/${rest}`;
       if (method === "PUT") files.set(key, String(body.content));
+      const version = method === "PUT" && rest === "env" && /^IMMICH_VERSION=(\S+)/m.exec(String(body.content))?.[1];
+      if (version) for (const v of s.services) if (template(v.image)) v.image = retag(v.image, version);
       const path = rest === "env" ? `${s.dir}/.env` : s.composeFile;
       return json({ path, content: files.get(key), sha256: "demo", exists: true });
     }

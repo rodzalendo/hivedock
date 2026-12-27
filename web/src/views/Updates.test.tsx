@@ -135,3 +135,57 @@ test("does not claim everything is up to date before images were checked", async
   expect(await screen.findByText("Not checked: 1")).toBeInTheDocument();
   expect(screen.queryByText("Everything up to date")).not.toBeInTheDocument();
 });
+
+// Serves the given rows and collects what gets applied.
+function serve(rows: unknown[]) {
+  const applied: { stacks: { stack: string; images: string[]; pull: boolean }[] }[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/api/operations")) return jsonResponse({ operations: [], checking: false });
+      if (url.includes("/api/updates/apply")) {
+        applied.push(JSON.parse(String(init?.body)));
+        return jsonResponse({}, 202);
+      }
+      return jsonResponse(rows);
+    }),
+  );
+  return applied;
+}
+const env = (service: string) => ({
+  stack: "immich", service, template: `immich-${service}:\${IMMICH_VERSION:-release}`,
+});
+
+test("an app versioned in .env shows its update and the line to change, but no button", async () => {
+  serve([
+    { image: "immich-server:v3.3.5", kind: "semver", hasUpdate: true, current: "v3.3.5", candidate: "v4.0.1", diff: "major", usedBy: [env("server")] },
+  ]);
+  renderUpdates();
+  expect(await screen.findByText("IMMICH_VERSION=v4.0.1")).toBeInTheDocument();
+  expect(screen.getByText(/big jump/)).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Open immich" })).toHaveAttribute("href", "#/stacks/immich");
+  expect(screen.queryByRole("button", { name: /redeploy|Update all/i })).not.toBeInTheDocument();
+});
+
+test("a pull that would also move a .env app is kept out of Update all and says so first", async () => {
+  const applied = serve([
+    { image: "immich-server:release", kind: "digest", hasUpdate: true, current: "release", currentDigest: "a", latestDigest: "b", usedBy: [env("server")] },
+    { image: "valkey:9", kind: "digest", hasUpdate: true, currentDigest: "c", latestDigest: "d", usedBy: [{ stack: "immich", service: "redis" }] },
+    { image: "app:latest", kind: "digest", hasUpdate: true, currentDigest: "e", latestDigest: "f", usedBy: [{ stack: "other", service: "app" }] },
+  ]);
+  renderUpdates();
+  expect(await screen.findByRole("button", { name: "Update all (1)" })).toBeInTheDocument();
+  expect(screen.getByText(/follows “release”/)).toBeInTheDocument();
+
+  const row = screen.getByText("valkey:9").closest("li")!;
+  fireEvent.click([...row.querySelectorAll("button")].find((b) => b.textContent === "Pull & redeploy")!);
+  const dialog = await screen.findByRole("dialog");
+  expect(dialog).toHaveTextContent("immich-server:release");
+  expect(applied).toHaveLength(0);
+  fireEvent.click(screen.getByRole("button", { name: "Apply all & redeploy" }));
+  await waitFor(() => expect(applied).toHaveLength(1));
+  expect(applied[0].stacks).toEqual([
+    { stack: "immich", images: ["valkey:9", "immich-server:release"], edits: [], pull: true },
+  ]);
+});

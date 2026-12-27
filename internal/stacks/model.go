@@ -44,15 +44,18 @@ type Stack struct {
 // Service is a merged service: its desired image (from the compose file) and
 // its running container state (from the daemon), whichever exist.
 type Service struct {
-	Name         string        `json:"name"`
-	Image        string        `json:"image"`                  // desired (compose) if known, else running
-	RunningImage string        `json:"runningImage,omitempty"` // actual image on the container
-	State        string        `json:"state"`                  // running/exited/created/... or "absent"
-	Status       string        `json:"status,omitempty"`
-	Health       string        `json:"health,omitempty"`  // healthy/unhealthy/starting ("" = no health check)
-	Drifted      bool          `json:"drifted,omitempty"` // this service's running config-hash != file
-	ContainerID  string        `json:"containerId,omitempty"`
-	Ports        []docker.Port `json:"ports,omitempty"`
+	Name         string `json:"name"`
+	Image        string `json:"image"`                  // desired (compose) if known, else running
+	RunningImage string `json:"runningImage,omitempty"` // actual image on the container
+	// ResolvedImage is Image with its variables filled in, set only when Image
+	// uses variables (x:${TAG}) and Compose could resolve them.
+	ResolvedImage string        `json:"resolvedImage,omitempty"`
+	State         string        `json:"state"` // running/exited/created/... or "absent"
+	Status        string        `json:"status,omitempty"`
+	Health        string        `json:"health,omitempty"`  // healthy/unhealthy/starting ("" = no health check)
+	Drifted       bool          `json:"drifted,omitempty"` // this service's running config-hash != file
+	ContainerID   string        `json:"containerId,omitempty"`
+	Ports         []docker.Port `json:"ports,omitempty"`
 
 	// Labels is the merged label set (compose file overlaid with runtime
 	// container labels). In-memory only — used by discovery, not serialized to
@@ -62,6 +65,15 @@ type Service struct {
 	// (compose `network_mode: service:<name>`); its published ports live on that
 	// sibling. In-memory only — discovery uses it to derive the dashboard link.
 	NetworkFrom string `json:"-"`
+}
+
+// CheckableImage is the reference to look up or compare: the resolved one when
+// the compose file uses variables.
+func (s Service) CheckableImage() string {
+	if s.ResolvedImage != "" {
+		return s.ResolvedImage
+	}
+	return s.Image
 }
 
 var projectSanitize = regexp.MustCompile(`[^a-z0-9_-]`)

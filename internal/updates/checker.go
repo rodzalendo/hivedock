@@ -109,6 +109,9 @@ func (c *Checker) CheckImage(ctx context.Context, image string) Result {
 		} else {
 			res.Kind = KindUpToDate
 		}
+		if registry.IsPartialVersion(ref.Tag) && ref.Digest == "" {
+			c.checkMovedTag(ctx, ref, image, &res)
+		}
 		return res
 	}
 
@@ -135,6 +138,32 @@ func (c *Checker) CheckImage(ctx context.Context, image string) Result {
 	// Remote digest known but local unknown: record it, can't assert an update.
 	res.Kind = KindDigest
 	return res
+}
+
+// checkMovedTag looks for a newer build behind an unchanged partial version
+// ("v3" now being 3.4 instead of 3.3). Without a newer tag that is the update;
+// next to one, both digests are recorded so the UI can offer either.
+func (c *Checker) checkMovedTag(ctx context.Context, ref registry.Ref, image string, res *Result) {
+	if c.local == nil {
+		return
+	}
+	local, err := c.local.ImageRepoDigest(ctx, image)
+	if err != nil || local == "" {
+		return
+	}
+	remote, err := c.reg.Digest(ctx, ref)
+	if err != nil {
+		if !res.HasUpdate {
+			res.Kind = KindError
+			res.Error = err.Error()
+		}
+		return
+	}
+	res.CurrentDigest, res.LatestDigest = local, remote
+	if !res.HasUpdate && local != remote {
+		res.Kind = KindDigest
+		res.HasUpdate = true
+	}
 }
 
 // freshestCandidate runs the semver engine, then sanity-checks the winner's

@@ -33,7 +33,7 @@
 
 Undo restores the app, not its data. If a new version already changed its database, the old one may not start, so keep backups of what matters.
 
-It works with Docker Hub, GHCR, LinuxServer, Quay, and other v2 registries, including private ones. It stays on your version track (`16-alpine` never becomes `17-bookworm`), and changes only the `image:` line, so your comments and formatting survive.
+It works with Docker Hub, GHCR, LinuxServer, Quay, and other v2 registries, including private ones. It stays on your version track (`16-alpine` never becomes `17-bookworm`), and changes only the `image:` line, so your comments and formatting survive. Apps that keep their version in `.env`, like Immich, are checked too: HiveDock shows the line to change and leaves the edit to you.
 
 ## A dashboard that builds itself
 

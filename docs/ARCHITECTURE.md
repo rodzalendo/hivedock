@@ -222,8 +222,10 @@ manifest digests, tag lists), a semver candidate engine (prefix/part-count/
 suffix preservation, signature-tag exclusion, calendar-version awareness, stale-
 tag build-date guard) built **test-corpus-first**
 (`internal/registry/testdata/candidates.yaml`), a digest path for mutable tags,
-and comment-preserving targeted tag rewrites (env-interpolated tags surfaced,
-never rewritten). A background scheduler re-reads the interval each minute so
+and comment-preserving targeted tag rewrites (env-interpolated tags are
+resolved through `docker compose config` for the check, and never rewritten: the
+UI names the `.env` line to change). Partial versions (`16`, `v3`) take both
+paths, since publishers move them. A background scheduler re-reads the interval each minute so
 Settings changes apply without a restart. Apply paths: semver → rewrite the
 `image:` line + redeploy; digest → `up -d --pull always` (no tag to rewrite).
 

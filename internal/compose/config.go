@@ -74,6 +74,35 @@ func ConfigHashes(ctx context.Context, composeFile, projectDir string, joined ma
 	return hashes, nil
 }
 
+// Images returns every service's image with variables filled in, exactly as
+// Compose would use them. Services behind a profile are included.
+func Images(ctx context.Context, composeFile, projectDir string) (map[string]string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "docker", "compose", "-f", composeFile,
+		"--project-directory", projectDir, "--profile", "*", "config", "--format", "json")
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		return nil, fmt.Errorf("docker compose config: %w: %s", err, strings.TrimSpace(stderr.String()))
+	}
+	// Only the images are decoded: the full output also holds the app's secrets.
+	var doc struct {
+		Services map[string]struct {
+			Image string `json:"image"`
+		} `json:"services"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &doc); err != nil {
+		return nil, fmt.Errorf("parse docker compose config output: %w", err)
+	}
+	images := make(map[string]string, len(doc.Services))
+	for name, svc := range doc.Services {
+		images[name] = svc.Image
+	}
+	return images, nil
+}
+
 var composeVersion struct {
 	sync.Mutex
 	v string

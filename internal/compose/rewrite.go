@@ -47,7 +47,7 @@ func SetImageTag(content []byte, service, newTag string) ([]byte, error) {
 	if old == "" {
 		return nil, ErrNoImage
 	}
-	if strings.Contains(old, "${") {
+	if strings.Contains(old, "$") {
 		return nil, ErrEnvManaged
 	}
 	if strings.Contains(old, "@") {

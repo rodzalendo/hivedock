@@ -61,6 +61,9 @@ func (d *driftChecker) hashesFor(ctx context.Context, s ScannedStack, joined map
 	hashes, err := d.hashFn(ctx, s.ComposeFile, s.Dir, joined)
 	entry := driftEntry{stamp: stamp, joined: joined, hashes: hashes, ok: err == nil}
 
+	if ctx.Err() != nil {
+		return hashes, entry.ok // the caller went away; don't remember that as a failure
+	}
 	d.mu.Lock()
 	d.cache[s.ComposeFile] = entry
 	d.mu.Unlock()

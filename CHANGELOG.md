@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.7
+
+### Every app is checked for updates
+
+- **Apps that keep their version in `.env` are now checked too**, such as Immich. Before, they sat under "Not checked / other" and you could miss important updates. HiveDock shows the new version and the exact line to change, and warns you about big jumps. It never edits your `.env` by itself, and "Update all" leaves these apps alone.
+- **Version lines are checked properly.** With a tag like `postgres:16` or `v3`, HiveDock only looked for 17 or v4. It now also notices a newer build of the version you're on, so you may see a few more updates than before.
+- **Nothing gets updated by surprise.** Pulling one image refreshes its whole stack. If that would also move an app that takes its version from `.env`, HiveDock shows you first.
+- **Much faster checks** for projects with thousands of releases.
+- Fixed: a version written as `$TAG`, without braces, could be overwritten in the compose file by an update.
+
 ## 1.3.6
 
 ### Your apps can heal themselves

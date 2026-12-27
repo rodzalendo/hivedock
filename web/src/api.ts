@@ -23,6 +23,7 @@ export interface Port {
 export interface Service {
   name: string;
   image: string;
+  resolvedImage?: string; // image with its .env variables filled in
   runningImage?: string;
   state: string; // running | exited | created | absent | ...
   status?: string;
@@ -506,6 +507,7 @@ export const saveCompose = (
 export interface UpdateUsage {
   stack: string;
   service: string;
+  template?: string; // the image as written, when its version comes from .env
 }
 
 export type UpdateKind =

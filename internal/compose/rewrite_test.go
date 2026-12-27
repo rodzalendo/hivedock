@@ -78,13 +78,15 @@ func TestSetImageTagGolden(t *testing.T) {
 }
 
 func TestSetImageTagSurfacesEnvManaged(t *testing.T) {
-	in := "services:\n  media:\n    image: jellyfin/jellyfin:${TAG}\n"
-	got, err := SetImageTag([]byte(in), "media", "10.9.0")
-	if !errors.Is(err, ErrEnvManaged) {
-		t.Fatalf("err = %v, want ErrEnvManaged", err)
-	}
-	if got != nil {
-		t.Errorf("env-managed image must not be rewritten; got %q", got)
+	for _, tag := range []string{"${TAG}", "$TAG"} {
+		in := "services:\n  media:\n    image: jellyfin/jellyfin:" + tag + "\n"
+		got, err := SetImageTag([]byte(in), "media", "10.9.0")
+		if !errors.Is(err, ErrEnvManaged) {
+			t.Fatalf("%s: err = %v, want ErrEnvManaged", tag, err)
+		}
+		if got != nil {
+			t.Errorf("env-managed image must not be rewritten; got %q", got)
+		}
 	}
 }
 

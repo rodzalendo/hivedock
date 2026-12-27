@@ -18,6 +18,9 @@ import (
 type usage struct {
 	Stack   string `json:"stack"`
 	Service string `json:"service"`
+	// Template is the reference as written when its version comes from a variable
+	// (x:${TAG}). HiveDock never edits those; the user changes .env.
+	Template string `json:"template,omitempty"`
 }
 
 // updateEntry is one image's update status plus where it's used. The UI groups
@@ -70,17 +73,18 @@ func (a *api) listUpdates(w http.ResponseWriter, r *http.Request) {
 			continue // only managed stacks are actionable
 		}
 		for _, svc := range st.Services {
-			if svc.Image == "" {
+			image := svc.CheckableImage()
+			if image == "" {
 				continue
 			}
-			e, ok := byImage[svc.Image]
+			e, ok := byImage[image]
 			if !ok {
-				e = &updateEntry{Image: svc.Image, Kind: "unchecked", UsedBy: []usage{}}
-				if isEnvTemplated(svc.Image) {
-					// Tag is an unresolved env var (e.g. ${IMMICH_VERSION}); we
-					// can't check it without env substitution. Not an error.
+				e = &updateEntry{Image: image, Kind: "unchecked", UsedBy: []usage{}}
+				if stacks.HasVariable(image) {
+					// Compose couldn't fill in the variable, so there is no
+					// version to check.
 					e.Kind = "unsupported"
-				} else if res, cached := cache[svc.Image]; cached {
+				} else if res, cached := cache[image]; cached {
 					e.Kind = res.Kind
 					e.HasUpdate = res.HasUpdate
 					e.Current = res.Current
@@ -94,11 +98,15 @@ func (a *api) listUpdates(w http.ResponseWriter, r *http.Request) {
 						e.CheckedAt = res.CheckedAt.UTC().Format(time.RFC3339)
 					}
 				}
-				e.Ignored = ignored[svc.Image]
-				byImage[svc.Image] = e
-				order = append(order, svc.Image)
+				e.Ignored = ignored[image]
+				byImage[image] = e
+				order = append(order, image)
 			}
-			e.UsedBy = append(e.UsedBy, usage{Stack: st.Name, Service: svc.Name})
+			use := usage{Stack: st.Name, Service: svc.Name}
+			if stacks.HasVariable(svc.Image) {
+				use.Template = svc.Image
+			}
+			e.UsedBy = append(e.UsedBy, use)
 		}
 	}
 
@@ -160,7 +168,7 @@ func (a *api) setIgnore(w http.ResponseWriter, r *http.Request) {
 // runUpdateCheck performs the check (off the request path), persists results,
 // and broadcasts updates:changed. It clears the in-flight guard just before that broadcast.
 func (a *api) runUpdateCheck(images []string) {
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 
 	a.logger.Info("update check started", "images", len(images))
@@ -198,22 +206,14 @@ func (a *api) recheckStackImages(stack string) {
 	if a.checker == nil {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 
 	st, ok, err := a.stacks.Get(ctx, stack)
 	if err != nil || !ok || st.Origin != stacks.OriginManaged {
 		return
 	}
-	seen := map[string]bool{}
-	var images []string
-	for _, svc := range st.Services {
-		if svc.Image == "" || seen[svc.Image] || isEnvTemplated(svc.Image) {
-			continue
-		}
-		seen[svc.Image] = true
-		images = append(images, svc.Image)
-	}
+	images := managedImages([]stacks.Stack{st})
 	if len(images) == 0 {
 		return
 	}
@@ -298,13 +298,6 @@ func (a *api) backgroundCheck(ctx context.Context) {
 	a.runUpdateCheck(managedImages(stackList)) // clears the guard
 }
 
-// isEnvTemplated reports whether an image reference still contains an
-// unresolved environment variable (e.g. redis:${REDIS_TAG}). Such images can't
-// be registry-checked without env substitution, so they're skipped, not errored.
-func isEnvTemplated(image string) bool {
-	return strings.Contains(image, "${") || strings.Contains(image, "$(")
-}
-
 // managedImages returns the distinct images across managed stacks.
 func managedImages(stackList []stacks.Stack) []string {
 	seen := map[string]bool{}
@@ -314,11 +307,12 @@ func managedImages(stackList []stacks.Stack) []string {
 			continue
 		}
 		for _, svc := range st.Services {
-			if svc.Image == "" || seen[svc.Image] || isEnvTemplated(svc.Image) {
+			image := svc.CheckableImage()
+			if image == "" || seen[image] || stacks.HasVariable(image) {
 				continue
 			}
-			seen[svc.Image] = true
-			out = append(out, svc.Image)
+			seen[image] = true
+			out = append(out, image)
 		}
 	}
 	return out

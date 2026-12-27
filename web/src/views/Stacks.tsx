@@ -496,7 +496,7 @@ const isVersionTag = (tag: string) => /^v?\d/.test(tag);
 // there is one, else a single version shared by every service, else null.
 function stackVersion(stack: Stack): string | null {
   const tagged = stack.services
-    .map((s) => ({ name: s.name.toLowerCase(), tag: imageTag(s.image) }))
+    .map((s) => ({ name: s.name.toLowerCase(), tag: imageTag(s.resolvedImage ?? s.image) }))
     .filter((s): s is { name: string; tag: string } => !!s.tag && isVersionTag(s.tag));
   if (tagged.length === 0) return null;
   const slug = stack.name.toLowerCase();
@@ -1062,7 +1062,9 @@ function ServiceRow({
           {svc.drifted && <DriftBadge />}
         </span>
       </td>
-      <td className="py-2 pr-4 font-mono text-xs text-zinc-400">{svc.image}</td>
+      <td className="py-2 pr-4 font-mono text-xs text-zinc-400" title={svc.image}>
+        {svc.resolvedImage ?? svc.image}
+      </td>
       <td className="py-2 pr-4">
         <span className="inline-flex items-center gap-1.5 text-xs text-zinc-300">
           <ServiceDot state={svc.state} health={svc.health} />

@@ -20,6 +20,7 @@ type Manager struct {
 	docker    ContainerLister
 	logger    *slog.Logger
 	drift     *driftChecker
+	images    *imageResolver
 }
 
 // NewManager builds the stacks manager. docker may be nil (e.g. daemon
@@ -30,6 +31,7 @@ func NewManager(stacksDir string, dockerClient ContainerLister, logger *slog.Log
 		docker:    dockerClient,
 		logger:    logger,
 		drift:     newDriftChecker(nil),
+		images:    newImageResolver(nil),
 	}
 }
 
@@ -48,7 +50,9 @@ func (s *Manager) List(ctx context.Context) ([]Stack, error) {
 	if daemonOK {
 		files = s.computeHashes(ctx, scanned, containers)
 	}
-	return Merge(scanned, containers, daemonOK, files), nil
+	merged := Merge(scanned, containers, daemonOK, files)
+	s.resolveImages(ctx, scanned, merged)
+	return merged, nil
 }
 
 // computeHashes gathers on-disk config hashes for managed stacks (cached by

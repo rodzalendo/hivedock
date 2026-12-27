@@ -100,6 +100,14 @@ func IsVersion(tag string) bool {
 	return ok
 }
 
+// IsPartialVersion reports whether tag names a version line rather than one
+// release ("16", "v3", "1.27-alpine"). Publishers move such tags to every new
+// release on that line, so the digest has to be compared too.
+func IsPartialVersion(tag string) bool {
+	p, ok := parseTag(tag)
+	return ok && len(p.parts) < 3
+}
+
 // Candidate returns the best available update for a container currently on
 // `current`: the greatest tag on the same track (same prefix, suffix, and
 // component count) that is strictly newer. ok=false means no update — either

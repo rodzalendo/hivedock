@@ -145,12 +145,13 @@ func (a *api) rememberVersions(ctx context.Context, be hostops.Backend, q queued
 	p := undoPoint{Stack: q.Stack, At: nowRFC3339()}
 	for _, svc := range st.Services {
 		tag, edited := newTag[svc.Name]
-		if !edited && !moved[svc.Image] {
+		image := svc.CheckableImage()
+		if !edited && !moved[image] {
 			continue
 		}
-		u := undoService{Service: svc.Name, From: svc.Image, To: svc.Image, ImageID: running[svc.Name]}
+		u := undoService{Service: svc.Name, From: image, To: image, ImageID: running[svc.Name]}
 		if edited {
-			u.To = compose.ReplaceTag(svc.Image, tag)
+			u.To = compose.ReplaceTag(image, tag)
 		}
 		if u.ImageID != "" {
 			u.KeptAs = undoTag(q.Stack, svc.Name)
@@ -327,7 +328,7 @@ func (a *api) restoreVersions(ctx context.Context, be hostops.Backend, p undoPoi
 	}
 	now := map[string]string{}
 	for _, svc := range st.Services {
-		now[svc.Name] = svc.Image
+		now[svc.Name] = svc.CheckableImage()
 	}
 	for _, s := range p.Services {
 		if now[s.Service] != s.To && now[s.Service] != s.From {
